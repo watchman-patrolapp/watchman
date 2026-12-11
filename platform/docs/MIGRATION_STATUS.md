@@ -67,6 +67,7 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261126030000_sa_places_profile.sql` | Adds a saved home city, `my_home_area`, `set_my_home_city`, and `switch_my_watch`. | Live | 2026-11-26 |
 | `20261126040000_sa_places_city_defaults.sql` | Makes the default city caller-based, keeps an explicit city, applies the sign-up city, and lists contacts with city and suburb. | Live | 2026-11-26 |
 | `20261126050000_sa_places_tighten.sql` | Tightens CHECKs (drops `city_admin`), attaches leftover unscoped rows to the first watch, and requires a city on organisations and suburbs. | Live | 2026-11-27 |
+| `20261211010000_security_batch_1_rls.sql` | Security Batch 1 (F09/F08/F11/F10/F36/F37): drops leftover membership-only `*_org` policies on sos_alerts, patrol tables, resident_report_events and profile_match_queue; adds role/org-scoped replacements and an SOS identity-column update guard trigger. | **Pending** | — |
 
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
 
