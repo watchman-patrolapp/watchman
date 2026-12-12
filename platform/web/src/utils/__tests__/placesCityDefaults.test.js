@@ -29,7 +29,7 @@ test("cityResult never invents a city", () => {
 
 test("org form: city value, suburb list follows the city, new orgs need a city", () => {
   const names = new Map([["ct", { name: "Cape Town", province: "Western Cape" }]]);
-  assert.deepEqual(orgCityValue({ city_id: "ct" }, names), { id: "ct", name: "Cape Town", province: "Western Cape", nearLabel: "" });
+  assert.deepEqual(orgCityValue({ city_id: "ct" }, names), { id: "ct", name: "Cape Town", province: "Western Cape", nearLabel: "", countryIso2: "", country: "" });
   assert.equal(orgCityValue({ city_id: "" }, names), null);
   assert.equal(orgCityValue({ city_id: "x" }, names).name, "This city");
   const subs = [{ id: "s1", city_id: "gq" }, { id: "s2", city_id: "ct" }, { id: "s3", city_id: null }];

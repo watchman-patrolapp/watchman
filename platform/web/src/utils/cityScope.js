@@ -17,7 +17,7 @@ export async function fetchParentCity(activeOrganizationId = null) {
     }
     const { data: cityId, error } = await supabase.rpc("default_city_id");
     if (error || !cityId) return cityResult(null);
-    const { data: city } = await supabase.from("cities").select("id, name").eq("id", cityId).maybeSingle();
+    const { data: city } = await supabase.from("cities").select("id, name, country_iso2, country").eq("id", cityId).maybeSingle();
     return cityResult(city);
   } catch {
     /* cities table or RLS not ready */
@@ -47,11 +47,11 @@ export async function fetchOrganizationCities(orgIds) {
     }
     const cityIds = [...new Set(orgs.map((o) => o.city_id || suburbCity.get(o.primary_suburb_id)).filter(Boolean))];
     if (!cityIds.length) return out;
-    const { data: cities } = await supabase.from("cities").select("id, name").in("id", cityIds);
-    const names = new Map((cities || []).map((c) => [c.id, c.name]));
+    const { data: cities } = await supabase.from("cities").select("id, name, country_iso2, country").in("id", cityIds);
+    const names = new Map((cities || []).map((c) => [c.id, c]));
     for (const o of orgs) {
       const cid = o.city_id || suburbCity.get(o.primary_suburb_id);
-      if (cid && names.get(cid)) out.set(o.id, { id: cid, name: names.get(cid) });
+      if (names.get(cid)) out.set(o.id, names.get(cid));
     }
   } catch {
     /* not readable yet */

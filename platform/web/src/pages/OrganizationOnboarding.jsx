@@ -56,7 +56,7 @@ async function loadCityNames(orgs) {
   const ids = [...new Set(orgs.map((o) => o.city_id).filter(Boolean))];
   const out = new Map();
   if (!ids.length) return out;
-  const { data, error } = await supabase.from("cities").select("id, name, province").in("id", ids);
+  const { data, error } = await supabase.from("cities").select("id, name, province, country_iso2, country").in("id", ids);
   if (!error) for (const c of data || []) out.set(c.id, c);
   return out;
 }

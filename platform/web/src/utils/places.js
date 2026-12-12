@@ -1,14 +1,18 @@
 import { supabase } from "../supabase/client";
 import { friendlyError } from "./friendlyError";
 import { isRpcNotFoundError } from "./isRpcNotFound";
+import { loadActiveCountries } from "./countries";
 import {
   normalizeCityResults,
   normalizeHomeArea,
   normalizeMySuburbRequests,
+  normalizeRegisteredCity,
   normalizeSuburbSuggestions,
   normalizeWatchList,
   shouldSearchPlaces,
 } from "./placesView";
+
+export { loadActiveCountries };
 
 export const PLACES_NOT_READY_MESSAGE =
   "City search isn't available yet. Please try again a little later.";
@@ -27,10 +31,74 @@ async function rpc(name, args, fallback) {
   return data;
 }
 
-export async function searchCities(query, limit = 10) {
+export async function searchCities(query, limit = 10, countryIso2 = "ZA") {
   if (!shouldSearchPlaces(query)) return [];
-  const data = await rpc("search_cities", { p_q: String(query).slice(0, 80), p_limit: limit }, "Couldn't search cities. Please try again.");
+  const data = await rpc(
+    "search_cities",
+    {
+      p_q: String(query).slice(0, 80),
+      p_limit: limit,
+      p_country_iso2: countryIso2 ? String(countryIso2).trim().toUpperCase() : "ZA",
+    },
+    "Couldn't search cities. Please try again."
+  );
   return normalizeCityResults(data);
+}
+
+/** Active countries for the picker (cached in countries.js; [ZA] until the migration is live). */
+export async function listActiveCountries() {
+  return loadActiveCountries(async () => {
+    const { data, error } = await supabase.rpc("list_active_countries");
+    if (error) throw error;
+    return data;
+  });
+}
+
+/** Global-admin country list (all countries + counts); rejects for non-staff. */
+export async function adminListCountries() {
+  const data = await rpc("admin_list_countries", {}, "Couldn't load countries. Please try again.");
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((row) => ({
+      iso2: String(row?.iso2 || "").toUpperCase(),
+      name: String(row?.name || "").trim(),
+      active: row?.active === true,
+      dialCode: String(row?.dial_code || "").trim(),
+      currencyCode: String(row?.currency_code || "").trim(),
+      currencySymbol: String(row?.currency_symbol || "").trim(),
+      defaultTimezone: String(row?.default_timezone || "").trim(),
+      emergencyNumber: String(row?.emergency_number || "").trim(),
+      subdivisionLabel: String(row?.subdivision_label || "").trim(),
+      sortOrder: Number(row?.sort_order) || 100,
+      cityCount: Number(row?.city_count) || 0,
+      watchCount: Number(row?.watch_count) || 0,
+    }))
+    .filter((c) => c.iso2 && c.name);
+}
+
+/** Global-admin toggle; the RPC refuses to disable the last active country. */
+export async function adminSetCountryActive(iso2, active) {
+  return rpc(
+    "admin_set_country_active",
+    { p_iso2: String(iso2 || "").toUpperCase(), p_active: Boolean(active) },
+    "Couldn't update that country. Please try again."
+  );
+}
+
+/** Find-or-create a city under an active country (signed-in; Nominatim fallback). */
+export async function registerOrFindCityForCountry({ countryIso2, name, subdivision = null, lat = null, lng = null }) {
+  const data = await rpc(
+    "register_or_find_city_for_country",
+    {
+      p_country_iso2: String(countryIso2 || "ZA").toUpperCase(),
+      p_name: name,
+      p_subdivision: subdivision || null,
+      p_lat: Number.isFinite(Number(lat)) ? Number(lat) : null,
+      p_lng: Number.isFinite(Number(lng)) ? Number(lng) : null,
+    },
+    "Couldn't add that city. Please try again."
+  );
+  return normalizeRegisteredCity(data);
 }
 
 /** One city by id (for a city chosen at sign-up). Cities are public reference data. */
@@ -38,11 +106,11 @@ export async function loadCity(cityId) {
   if (!cityId) return null;
   const { data, error } = await supabase
     .from("cities")
-    .select("id, name, province, near_label")
+    .select("id, name, province, near_label, country_iso2, country")
     .eq("id", cityId)
     .maybeSingle();
   if (error || !data) return null;
-  return { id: data.id, name: data.name, province: data.province || "", nearLabel: data.near_label || "", formerly: "", alsoKnownAs: "" };
+  return { id: data.id, name: data.name, province: data.province || "", nearLabel: data.near_label || "", countryIso2: data.country_iso2 || "", country: data.country || "", formerly: "", alsoKnownAs: "" };
 }
 
 export async function listCityWatches(cityId) {
