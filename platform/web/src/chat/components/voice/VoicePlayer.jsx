@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { FaPlay, FaPause, FaSpinner, FaRedo, FaExclamationTriangle, FaUpload } from 'react-icons/fa';
 import toast from '../../../utils/notify';
+import { useChatMediaSrc } from '../../../utils/privateMedia';
 
 export const VoicePlayer = React.memo(function VoicePlayer({ 
   src, 
@@ -16,6 +17,9 @@ export const VoicePlayer = React.memo(function VoicePlayer({
   const [objectUrl, setObjectUrl] = useState(null);
   
   const audioRef = useRef(null);
+  // Stored chat-media refs sign at display time; a local Blob (or blob:/data:
+  // preview URL) is played as-is and never signed.
+  const signedSrc = useChatMediaSrc(blob instanceof Blob ? null : src);
 
   const formatTime = (seconds) => {
     if (!seconds || isNaN(seconds)) return '0:00';
@@ -117,7 +121,7 @@ export const VoicePlayer = React.memo(function VoicePlayer({
       audio.removeEventListener('waiting', handleWaiting);
       audio.removeEventListener('playing', handlePlaying);
     };
-  }, [objectUrl, src]);
+  }, [objectUrl, signedSrc, src]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -147,7 +151,7 @@ export const VoicePlayer = React.memo(function VoicePlayer({
   }, []);
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
-  const effectiveSrc = objectUrl || src;
+  const effectiveSrc = objectUrl || signedSrc || null;
 
   // Check if this is a local blob URL that won't work for other users
   const isLocalBlobUrl = effectiveSrc?.startsWith('blob:') && !blob;
@@ -183,7 +187,7 @@ export const VoicePlayer = React.memo(function VoicePlayer({
       error ? 'bg-red-50 dark:bg-red-900/20 border border-red-200' :
       'bg-teal-100 dark:bg-teal-900/30'
     }`}>
-      <audio ref={audioRef} src={effectiveSrc} preload="auto" crossOrigin="anonymous" />
+      <audio ref={audioRef} src={effectiveSrc || undefined} preload="auto" crossOrigin="anonymous" />
       
       <button
         onClick={error ? handleRetry : togglePlay}

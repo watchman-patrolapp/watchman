@@ -35,6 +35,9 @@ Deno.test('avatar and chat path guards', () => {
   assertEquals(isOwnAvatarName(`folder/${U}-1.jpg`, U), false);
   assertEquals(isChatMediaPath('images/img-1.jpg'), true);
   assertEquals(isChatMediaPath('voice/voice-1.webm'), true);
+  assertEquals(isChatMediaPath(`${OTHER}/images/img-1.jpg`), true);
+  assertEquals(isChatMediaPath(`${OTHER}/voice/voice-1.webm`), true);
+  assertEquals(isChatMediaPath(`${OTHER}/videos/x.mp4`), false);
   assertEquals(isChatMediaPath('other/x.jpg'), false);
 });
 
@@ -59,8 +62,15 @@ Deno.test('ownership: path shape alone never proves a foreign object is ownable 
   // Unknown owner (legacy object) falls back to the path shape.
   assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U, owner: null }), true);
   assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U }), true);
-  // A foreign user-id prefix is never this user's chat media.
-  assertEquals(isStructurallyOwnedPath('chat-media', `${OTHER}/images/img-1.jpg`, U), false);
+  // Org-prefixed chat media: the prefix is an organisation id, not a user id,
+  // so the shape passes for any org — ownership is proved (or vetoed) by the
+  // known storage.objects owner. Unknown owner cannot prove an org path.
+  assertEquals(isStructurallyOwnedPath('chat-media', `${OTHER}/images/img-1.jpg`, U), true);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: `${OTHER}/images/img-1.jpg`, userId: U, owner: U }), true);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: `${OTHER}/images/img-1.jpg`, userId: U, owner: null }), false);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: `${OTHER}/images/img-1.jpg`, userId: U }), false);
+  // A bare foreign uuid prefix without an images/voice kind is never chat media.
+  assertEquals(isStructurallyOwnedPath('chat-media', `${OTHER}/img.jpg`, U), false);
   assertEquals(isStructurallyOwnedPath('chat-media', `${U}/images/img-1.jpg`, U), true);
   assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: `${OTHER}/img.jpg`, userId: U, owner: U }), false);
   // City Hub: only the deleting user's own post folder, and still owner-vetoed.
@@ -207,6 +217,10 @@ Deno.test('planted foreign-owned chat/City Hub media is skipped, own media still
         { id: 'm3', sender_id: U, media_url: `${BASE}/public/chat-media/images/victim.jpg` },
         { id: 'm4', sender_id: U, media_url: `${BASE}/public/chat-media/${OTHER}/images/foreign.jpg` },
         { id: 'm5', sender_id: U, media_url: `${BASE}/public/chat-media/images/../../${OTHER}/x.jpg` },
+        // New canonical stored path: bare "<orgId>/images/..." owned by this user.
+        { id: 'm6', sender_id: U, media_url: `${OTHER}/images/org-owned.jpg` },
+        // Org-prefixed but owner unknown: shape alone cannot prove ownership.
+        { id: 'm7', sender_id: U, media_url: `${OTHER}/voice/org-unknown.webm` },
       ],
       city_hub_posts: [{
         id: 'p1', created_by_user_id: U, type: 'general',
@@ -219,6 +233,7 @@ Deno.test('planted foreign-owned chat/City Hub media is skipped, own media still
         { bucket_id: 'chat-media', name: 'images/own.jpg', owner_id: U },
         { bucket_id: 'chat-media', name: 'images/victim.jpg', owner_id: OTHER },
         { bucket_id: 'chat-media', name: `${OTHER}/images/foreign.jpg`, owner: OTHER },
+        { bucket_id: 'chat-media', name: `${OTHER}/images/org-owned.jpg`, owner_id: U },
         { bucket_id: 'city-hub-photos', name: 'p1/own.jpg', owner_id: U },
         { bucket_id: 'city-hub-photos', name: 'p1/planted.jpg', owner_id: OTHER },
         { bucket_id: 'city-hub-photos', name: 'p2/victim.jpg', owner_id: OTHER },
@@ -237,7 +252,8 @@ Deno.test('planted foreign-owned chat/City Hub media is skipped, own media still
   const plan = await buildAccountMediaPurgePlan(admin, U, 'test');
   await runAccountMediaPurge(admin, plan, 'test');
   // Own-owned and unknown-owner legacy chat media are purged; foreign-owned are not.
-  assertEquals(admin.removed['chat-media']?.sort(), ['images/legacy.jpg', 'images/own.jpg']);
+  // Org-prefixed media purging requires a known owner equal to the user.
+  assertEquals(admin.removed['chat-media']?.sort(), [`${OTHER}/images/org-owned.jpg`, 'images/legacy.jpg', 'images/own.jpg']);
   assertEquals(admin.removed['avatars']?.sort(), [`${U}-2.jpg`]);
   assertEquals(admin.removed['city-hub-photos']?.sort(), ['p1/own.jpg', 'p1/own.pdf', 'p1/stray-own.jpg']);
   // Foreign City Hub references stay on the post instead of being deleted/cleared.

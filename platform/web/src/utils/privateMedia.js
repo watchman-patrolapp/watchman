@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase/client";
 import {
+  CHAT_MEDIA_BUCKET,
   CITY_HUB_PHOTO_BUCKET,
+  isChatMediaRef,
   resolveMediaRef,
 } from "./privateMediaPath";
+
+export { CHAT_MEDIA_BUCKET };
 
 export const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const REFRESH_BEFORE_EXPIRY_SECONDS = 120;
@@ -117,6 +121,33 @@ export function useSignedMediaSrcList(storedList, defaultBucket = null) {
 export function useSignedMediaSrc(stored, defaultBucket = null) {
   const [resolved] = useSignedMediaSrcList([stored], defaultBucket);
   return resolved;
+}
+
+function isLocalPreviewRef(value) {
+  return typeof value === "string" && (value.startsWith("blob:") || value.startsWith("data:"));
+}
+
+/**
+ * Resolve a stored chat-media value for display.
+ * - blob:/data: optimistic previews and non-chat-media URLs pass through as-is.
+ * - chat-media refs (legacy public URL, bare `images/...` / `voice/...`, or new
+ *   `<org_id>/...` paths) become cached signed URLs: `""` while loading,
+ *   `null` when the object cannot be signed (gone or not visible to the user).
+ */
+export function useChatMediaSrc(stored) {
+  const raw = typeof stored === "string" ? stored : "";
+  const chatRef = !isLocalPreviewRef(raw) && isChatMediaRef(raw);
+  const signed = useSignedMediaSrc(chatRef ? raw : null, CHAT_MEDIA_BUCKET);
+  if (isLocalPreviewRef(raw)) return raw;
+  if (!chatRef) return raw || null;
+  return signed;
+}
+
+/** Non-hook twin of `useChatMediaSrc` for one-off callers (downloads, exports). */
+export async function resolveChatMediaUrl(stored) {
+  const raw = typeof stored === "string" ? stored : "";
+  if (!raw || isLocalPreviewRef(raw) || !isChatMediaRef(raw)) return raw || null;
+  return resolveSignedMediaUrl(raw, CHAT_MEDIA_BUCKET);
 }
 
 export async function copyMediaToCityHub(postId, stored, defaultBucket) {

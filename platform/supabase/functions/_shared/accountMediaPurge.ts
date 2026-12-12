@@ -21,9 +21,11 @@
  * verifiably theirs: the storage.objects owner (owner_id, falling back to the
  * deprecated owner) equals their user id when that metadata is known, AND the path
  * structurally belongs to them/their record (see isStructurallyOwnedPath). Chat
- * uploads are "images/<name>" / "voice/<name>" (storageService.js) with no user-id
- * prefix, so for chat-media the storage.objects owner check is the ownership proof;
- * a known foreign owner always vetoes, whatever the path looks like.
+ * legacy uploads are "images/<name>" / "voice/<name>" with no prefix, so for those
+ * the storage.objects owner check is the ownership proof; new uploads are
+ * "<orgId>/images/<name>" / "<orgId>/voice/<name>" (the org prefix is not a user
+ * prefix), so org-prefixed chat media additionally REQUIRE a known storage owner
+ * equal to the deleting user. A known foreign owner always vetoes.
  */
 
 // deno-lint-ignore no-explicit-any
@@ -100,17 +102,25 @@ export function isOwnAvatarName(name: unknown, userId: string): boolean {
   return typeof name === 'string' && !!userId && name.startsWith(`${userId}-`) && !name.includes('/');
 }
 
-/** Chat uploads live under images/ or voice/. */
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Chat uploads live under images/ or voice/, optionally below an org-id prefix. */
 export function isChatMediaPath(path: string | null): path is string {
-  return !!path && /^(images|voice)\/[^/]+$/.test(path);
+  return !!path && /^(images|voice)\/[^/]+$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(images|voice)\/[^/]+$/i.test(path);
 }
 
-const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isOrgPrefixedChatMediaPath(bucket: string, path: string | null): boolean {
+  if (bucket !== CHAT_MEDIA_BUCKET || !path) return false;
+  const [first, second] = path.split('/');
+  return UUID_LIKE.test(first) && second !== undefined && (second === 'images' || second === 'voice');
+}
 
 /**
  * Path-shape ownership, independent of storage.objects metadata:
- *  - chat-media: "images/..." / "voice/..." (storageService.js has no user prefix),
- *    or a future "<userId>/..." prefix. A "<someone-else's uuid>/..." prefix is foreign.
+ *  - chat-media: legacy "images/..." / "voice/...", new "<orgId>/images/..." /
+ *    "<orgId>/voice/..." (org prefix is not a user prefix; ownership is proved by
+ *    the storage owner check), or a "<userId>/..." prefix. Any other
+ *    "<uuid>/<kind>/..." or non-chat shape is foreign.
  *  - city-hub-photos: "<postId>/..." for the deleting user's own post.
  *  - avatars: "<userId>-<timestamp>.<ext>" at the bucket root.
  *  - community-media: "<orgId>/services/<own listingId>/...".
@@ -126,7 +136,6 @@ export function isStructurallyOwnedPath(
   const p: string = path;
   const firstSegment = p.split('/')[0];
   if (bucket === CHAT_MEDIA_BUCKET) {
-    if (UUID_LIKE.test(firstSegment) && firstSegment !== userId) return false;
     if (p.startsWith(`${userId}/`) && p.split('/').length >= 2) return true;
     return isChatMediaPath(p);
   }
@@ -157,6 +166,9 @@ export function isOwnedStoragePath(opts: {
 }): boolean {
   if (!isStructurallyOwnedPath(opts.bucket, opts.path, opts.userId, opts.scopeId)) return false;
   if (opts.owner !== undefined && opts.owner !== null) return String(opts.owner) === opts.userId;
+  // Org-prefixed chat media: the path names an organisation, not the user, so
+  // an unknown storage owner cannot prove ownership — require the known owner.
+  if (isOrgPrefixedChatMediaPath(opts.bucket, opts.path)) return false;
   return true;
 }
 
@@ -336,7 +348,10 @@ export async function buildAccountMediaPurgePlan(
         .range(from, from + PAGE_SIZE - 1);
       if (error) throw error;
       for (const row of data || []) {
-        const path = objectPathFor(row?.media_url, CHAT_MEDIA_BUCKET);
+        // New rows store the bare object path ("<orgId>/images/..."); legacy
+        // rows store full public URLs. Accept both (allowBare), still gated by
+        // the ownership checks below.
+        const path = objectPathFor(row?.media_url, CHAT_MEDIA_BUCKET, true);
         if (path && !candidates.includes(path)) candidates.push(path);
       }
       if (!data || data.length < PAGE_SIZE) break;

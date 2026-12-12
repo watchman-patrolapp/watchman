@@ -10,6 +10,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import BrandedLoader from "../components/layout/BrandedLoader";
 import { useScopedOrganization } from "../utils/organizationScope";
 import { formatWatchDateTime, watchDayStamp } from "../utils/watchTime";
+import { useChatMediaSrc } from "../utils/privateMedia";
 
 const PAGE_SIZE = 50;
 
@@ -28,22 +29,28 @@ function messageTypeLabel(type) {
 
 function LogMessageCell({ m }) {
   const type = m.type || 'text';
+  // Stored refs are object paths or legacy public URLs; sign chat-media at
+  // display time (the Excel export below keeps the stored ref as-is).
+  const signedMediaUrl = useChatMediaSrc(m.media_url);
 
   if (type === 'image') {
     if (!m.media_url) {
       return <span className="italic text-amber-600 dark:text-amber-400">Image — no URL stored</span>;
     }
+    if (!signedMediaUrl) {
+      return <span className="italic text-amber-600 dark:text-amber-400">Image — unavailable</span>;
+    }
     const caption = m.text?.trim();
     return (
       <div className="space-y-2 py-1">
         <a
-          href={m.media_url}
+          href={signedMediaUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-block rounded-lg border border-gray-200 dark:border-gray-600 overflow-hidden bg-gray-100 dark:bg-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
         >
           <img
-            src={m.media_url}
+            src={signedMediaUrl}
             alt={caption || 'Chat image'}
             className="max-h-48 max-w-[min(18rem,70vw)] w-auto object-contain"
             loading="lazy"
@@ -57,8 +64,10 @@ function LogMessageCell({ m }) {
   if (type === 'voice') {
     return (
       <div className="space-y-1 py-1">
-        {m.media_url ? (
-          <audio controls src={m.media_url} className="h-9 w-full max-w-xs" preload="metadata" />
+        {m.media_url && signedMediaUrl ? (
+          <audio controls src={signedMediaUrl} className="h-9 w-full max-w-xs" preload="metadata" />
+        ) : m.media_url ? (
+          <span className="italic text-amber-600 dark:text-amber-400">Voice — unavailable</span>
         ) : (
           <span className="italic text-amber-600 dark:text-amber-400">Voice — no URL</span>
         )}
