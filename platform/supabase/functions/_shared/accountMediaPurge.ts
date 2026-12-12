@@ -15,6 +15,15 @@
  * Usage: build the plan BEFORE chat_messages and the users row are deleted (the plan
  * reads those rows), then run it only after the auth user has been deleted.
  * Every step logs and continues: a storage failure never blocks account deletion.
+ *
+ * Ownership (F02/F67): a user-supplied URL in the deleting user's own rows can point
+ * at somebody else's object, so a path is only planned for deletion when it is
+ * verifiably theirs: the storage.objects owner (owner_id, falling back to the
+ * deprecated owner) equals their user id when that metadata is known, AND the path
+ * structurally belongs to them/their record (see isStructurallyOwnedPath). Chat
+ * uploads are "images/<name>" / "voice/<name>" (storageService.js) with no user-id
+ * prefix, so for chat-media the storage.objects owner check is the ownership proof;
+ * a known foreign owner always vetoes, whatever the path looks like.
  */
 
 // deno-lint-ignore no-explicit-any
@@ -96,6 +105,127 @@ export function isChatMediaPath(path: string | null): path is string {
   return !!path && /^(images|voice)\/[^/]+$/.test(path);
 }
 
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Path-shape ownership, independent of storage.objects metadata:
+ *  - chat-media: "images/..." / "voice/..." (storageService.js has no user prefix),
+ *    or a future "<userId>/..." prefix. A "<someone-else's uuid>/..." prefix is foreign.
+ *  - city-hub-photos: "<postId>/..." for the deleting user's own post.
+ *  - avatars: "<userId>-<timestamp>.<ext>" at the bucket root.
+ *  - community-media: "<orgId>/services/<own listingId>/...".
+ * Anything with a traversal segment was already rejected by cleanPath.
+ */
+export function isStructurallyOwnedPath(
+  bucket: string,
+  path: string | null,
+  userId: string,
+  scopeId?: string
+): path is string {
+  if (!path || !userId) return false;
+  const p: string = path;
+  const firstSegment = p.split('/')[0];
+  if (bucket === CHAT_MEDIA_BUCKET) {
+    if (UUID_LIKE.test(firstSegment) && firstSegment !== userId) return false;
+    if (p.startsWith(`${userId}/`) && p.split('/').length >= 2) return true;
+    return isChatMediaPath(p);
+  }
+  if (bucket === CITY_HUB_BUCKET) {
+    return !!scopeId && firstSegment === scopeId && path.length > scopeId.length + 1;
+  }
+  if (bucket === AVATARS_BUCKET) return isOwnAvatarName(path, userId);
+  if (bucket === COMMUNITY_MEDIA_BUCKET) {
+    return !!scopeId && path.startsWith(`${scopeId}/`) && path.length > scopeId.length + 1;
+  }
+  return false;
+}
+
+/**
+ * Combine path-shape ownership with storage.objects ownership.
+ * `owner` is the object's owner_id/owner from storage.objects, or undefined when the
+ * object/metadata is unknown (legacy rows, lookup unavailable). A known owner must
+ * match the deleting user; an unknown owner falls back to the path shape — that is
+ * what keeps legitimately uploaded legacy chat media purgeable while planted
+ * foreign-owned objects (whose owner IS known) are always skipped.
+ */
+export function isOwnedStoragePath(opts: {
+  bucket: string;
+  path: string | null;
+  userId: string;
+  scopeId?: string;
+  owner?: string | null;
+}): boolean {
+  if (!isStructurallyOwnedPath(opts.bucket, opts.path, opts.userId, opts.scopeId)) return false;
+  if (opts.owner !== undefined && opts.owner !== null) return String(opts.owner) === opts.userId;
+  return true;
+}
+
+/**
+ * Owner lookup (service-role) for objects in one bucket.
+ * Returns name -> owner (owner_id, else owner), or null when ownership metadata is
+ * unavailable (query error / older schema) so callers fall back to path checks.
+ * Tries the storage schema proper first, then a plain table name (test fakes).
+ */
+export async function fetchStorageOwners(
+  admin: AdminClient,
+  bucket: string,
+  paths: string[],
+  log = 'account-delete'
+): Promise<Map<string, string | null> | null> {
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const owners = new Map<string, string | null>();
+  try {
+    const makeObjects = () => typeof admin?.schema === 'function'
+      ? admin.schema('storage').from('objects')
+      : admin.from('storage.objects');
+    for (const part of chunk(unique, 200)) {
+      let rows: Record<string, unknown>[] | null = null;
+      // Column availability varies (owner deprecated in favour of owner_id): retry narrower.
+      for (const cols of ['name, owner_id, owner', 'name, owner_id', 'name, owner']) {
+        const { data, error } = await makeObjects()
+          .select(cols)
+          .eq('bucket_id', bucket)
+          .in('name', part);
+        if (!error) {
+          rows = (data || []) as Record<string, unknown>[];
+          break;
+        }
+      }
+      if (!rows) {
+        console.error(`${log} media purge [storage.objects lookup ${bucket}]: metadata unavailable, using path checks`);
+        return null;
+      }
+      for (const row of rows) {
+        if (typeof row?.name !== 'string') continue;
+        const raw = row.owner_id ?? row.owner ?? null;
+        owners.set(row.name, raw === null || raw === undefined || raw === '' ? null : String(raw));
+      }
+    }
+  } catch (e) {
+    console.error(`${log} media purge [storage.objects lookup ${bucket}]:`, e instanceof Error ? e.message : String(e));
+    return null;
+  }
+  return owners;
+}
+
+/** Keep only paths passing isOwnedStoragePath, using one batched owner lookup. */
+async function filterOwnedPaths(
+  admin: AdminClient,
+  bucket: string,
+  userId: string,
+  candidates: { path: string; scopeId?: string }[],
+  log: string
+): Promise<string[]> {
+  if (!candidates.length) return [];
+  const owners = await fetchStorageOwners(admin, bucket, candidates.map((c) => c.path), log);
+  return candidates
+    .filter(({ path, scopeId }) =>
+      isOwnedStoragePath({ bucket, path, userId, scopeId, owner: owners?.get(path) })
+    )
+    .map(({ path }) => path);
+}
+
 /** A City Hub document entry is a string or { url, name }. */
 export function cityHubDocumentRef(entry: unknown): string | null {
   if (typeof entry === 'string') return entry;
@@ -108,10 +238,14 @@ export function cityHubDocumentRef(entry: unknown): string | null {
 /**
  * Split one general post's media into paths to delete and entries to keep.
  * Copies of incident photos (registry source_bucket = incident-photos) are kept.
+ * When `isOwned` is given, entries pointing at objects the deleting user does not
+ * own (another post's folder, or a storage.objects owner that is someone else)
+ * are kept untouched — account deletion must never remove them (F67).
  */
 export function splitCityHubPostMedia(
   post: { id: string; photo_urls?: unknown; document_attachments?: unknown },
-  protectedPaths: Set<string>
+  protectedPaths: Set<string>,
+  isOwned?: (path: string) => boolean
 ): { remove: string[]; keepPhotos: string[]; keepDocuments: unknown[] } {
   const remove: string[] = [];
   const keepPhotos: string[] = [];
@@ -119,14 +253,16 @@ export function splitCityHubPostMedia(
   const photos = Array.isArray(post.photo_urls) ? post.photo_urls : [];
   for (const stored of photos) {
     const path = objectPathFor(stored, CITY_HUB_BUCKET, true);
-    if (path && protectedPaths.has(path)) keepPhotos.push(stored as string);
-    else if (path) remove.push(path);
+    if (!path) continue;
+    if (protectedPaths.has(path) || (isOwned && !isOwned(path))) keepPhotos.push(stored as string);
+    else remove.push(path);
   }
   const docs = Array.isArray(post.document_attachments) ? post.document_attachments : [];
   for (const entry of docs) {
     const path = objectPathFor(cityHubDocumentRef(entry), CITY_HUB_BUCKET, true);
-    if (path && protectedPaths.has(path)) keepDocuments.push(entry);
-    else if (path) remove.push(path);
+    if (!path) continue;
+    if (protectedPaths.has(path) || (isOwned && !isOwned(path))) keepDocuments.push(entry);
+    else remove.push(path);
   }
   return { remove, keepPhotos, keepDocuments };
 }
@@ -175,15 +311,21 @@ export async function buildAccountMediaPurgePlan(
   if (!userId) return plan;
 
   await step('avatars', log, async () => {
+    const candidates: string[] = [];
     for (const name of await listFolder(admin, AVATARS_BUCKET, '', userId)) {
-      if (isOwnAvatarName(name, userId)) addPath(plan, AVATARS_BUCKET, name);
+      if (isOwnAvatarName(name, userId)) candidates.push(name);
     }
     const { data } = await admin.from('users').select('avatar_url').eq('id', userId).maybeSingle();
     const path = objectPathFor(data?.avatar_url, AVATARS_BUCKET);
-    if (path && isOwnAvatarName(path, userId)) addPath(plan, AVATARS_BUCKET, path);
+    if (path && isOwnAvatarName(path, userId) && !candidates.includes(path)) candidates.push(path);
+    // A planted avatar_url naming somebody else's avatar is vetoed by its known owner.
+    for (const owned of await filterOwnedPaths(admin, AVATARS_BUCKET, userId, candidates.map((p) => ({ path: p })), log)) {
+      addPath(plan, AVATARS_BUCKET, owned);
+    }
   });
 
   await step('chat-media', log, async () => {
+    const candidates: string[] = [];
     for (let from = 0; from < 200 * PAGE_SIZE; from += PAGE_SIZE) {
       const { data, error } = await admin
         .from('chat_messages')
@@ -195,10 +337,23 @@ export async function buildAccountMediaPurgePlan(
       if (error) throw error;
       for (const row of data || []) {
         const path = objectPathFor(row?.media_url, CHAT_MEDIA_BUCKET);
-        if (isChatMediaPath(path)) addPath(plan, CHAT_MEDIA_BUCKET, path);
+        if (path && !candidates.includes(path)) candidates.push(path);
       }
       if (!data || data.length < PAGE_SIZE) break;
     }
+    // sender_id = userId is not proof the object is theirs (a planted media_url can
+    // name another member's upload — F02), so require ownership: a known
+    // storage.objects owner must be this user, and the path must not carry a
+    // foreign user-id prefix. Unknown-owner legacy uploads keep the path check.
+    const owned = await filterOwnedPaths(
+      admin, CHAT_MEDIA_BUCKET, userId, candidates.map((p) => ({ path: p })), log
+    );
+    for (const path of candidates) {
+      if (!owned.includes(path)) {
+        console.error(`${log} media purge [chat-media]: skipped unowned/foreign object ${path}`);
+      }
+    }
+    owned.forEach((path) => addPath(plan, CHAT_MEDIA_BUCKET, path));
   });
 
   await step('city-hub general posts', log, async () => {
@@ -224,19 +379,44 @@ export async function buildAccountMediaPurgePlan(
       }
     }
 
+    // First pass (path shape only) collects every candidate so ownership can be
+    // checked in one batched storage.objects lookup; the second pass applies it.
+    const structural = (postId: string) => (path: string) =>
+      isStructurallyOwnedPath(CITY_HUB_BUCKET, path, userId, postId);
+    const candidates: { path: string; scopeId: string }[] = [];
+    const strayByPost = new Map<string, string[]>();
     for (const post of posts || []) {
-      const { remove, keepPhotos, keepDocuments } = splitCityHubPostMedia(post, protectedPaths);
+      const { remove } = splitCityHubPostMedia(post, protectedPaths, structural(String(post.id)));
+      remove.forEach((path) => candidates.push({ path, scopeId: String(post.id) }));
       // Leftover files in the post folder that no column points at (e.g. failed edits).
       try {
+        const strays: string[] = [];
         for (const name of await listFolder(admin, CITY_HUB_BUCKET, String(post.id))) {
           const path = `${post.id}/${name}`;
-          if (!protectedPaths.has(path) && !remove.includes(path)) remove.push(path);
+          if (!protectedPaths.has(path) && !remove.includes(path)) strays.push(path);
         }
+        strayByPost.set(String(post.id), strays);
+        strays.forEach((path) => candidates.push({ path, scopeId: String(post.id) }));
       } catch (e) {
         console.error(`${log} media purge [city-hub folder]:`, e instanceof Error ? e.message : String(e));
       }
+    }
+    const ownedPaths = new Set(
+      await filterOwnedPaths(admin, CITY_HUB_BUCKET, userId, candidates, log)
+    );
+    for (const post of posts || []) {
+      // Entries failing ownership (other post's folder / foreign owner — F67) stay
+      // referenced on the post; they are never deleted by this account's purge.
+      const { remove, keepPhotos, keepDocuments } = splitCityHubPostMedia(
+        post, protectedPaths,
+        (path) => ownedPaths.has(path) && structural(String(post.id))(path)
+      );
       remove.forEach((path) => addPath(plan, CITY_HUB_BUCKET, path));
-      if (remove.length) plan.cityHubPosts.push({ id: post.id, keepPhotos, keepDocuments });
+      const strayRemove = (strayByPost.get(String(post.id)) || []).filter((p) => ownedPaths.has(p));
+      strayRemove.forEach((path) => addPath(plan, CITY_HUB_BUCKET, path));
+      if (remove.length || strayRemove.length) {
+        plan.cityHubPosts.push({ id: post.id, keepPhotos, keepDocuments });
+      }
     }
   });
 
@@ -246,21 +426,26 @@ export async function buildAccountMediaPurgePlan(
       .select('id, organization_id, photo_paths')
       .eq('owner_user_id', userId);
     if (error) throw error;
+    const candidates: { path: string; scopeId: string }[] = [];
     for (const listing of listings || []) {
       const folder = `${listing.organization_id}/services/${listing.id}`;
       const photos = Array.isArray(listing.photo_paths) ? listing.photo_paths : [];
       for (const stored of photos) {
         const path = objectPathFor(stored, COMMUNITY_MEDIA_BUCKET, true);
         // Only this listing's own folder; never another feature's media.
-        if (path && path.startsWith(`${folder}/`)) addPath(plan, COMMUNITY_MEDIA_BUCKET, path);
+        if (path && path.startsWith(`${folder}/`)) candidates.push({ path, scopeId: folder });
       }
       try {
         for (const name of await listFolder(admin, COMMUNITY_MEDIA_BUCKET, folder)) {
-          addPath(plan, COMMUNITY_MEDIA_BUCKET, `${folder}/${name}`);
+          candidates.push({ path: `${folder}/${name}`, scopeId: folder });
         }
       } catch (e) {
         console.error(`${log} media purge [services folder]:`, e instanceof Error ? e.message : String(e));
       }
+    }
+    // Folder scope is structural ownership; a known foreign storage.objects owner vetoes.
+    for (const path of await filterOwnedPaths(admin, COMMUNITY_MEDIA_BUCKET, userId, candidates, log)) {
+      addPath(plan, COMMUNITY_MEDIA_BUCKET, path);
     }
   });
 
