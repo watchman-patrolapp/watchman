@@ -93,7 +93,7 @@ export default function EmergencyContactSection({ user, onSaved, slot = 1 }) {
     const nextRelationship = relationship || "neighbour";
     setLinkedUserId(row.user_id);
     setName(row.full_name || "");
-    setPhone(row.phone || "");
+    setPhone("");
     setRelationship(nextRelationship);
     setQuery("");
     setBusy(true);
@@ -103,6 +103,7 @@ export default function EmergencyContactSection({ user, onSaved, slot = 1 }) {
         relationship: nextRelationship,
       });
       if (!data) return;
+      setPhone(data.emergency_contact_phone || "");
       toast.success(isBackup ? "Backup contact saved." : "Emergency contact saved.");
       onSaved?.(data);
     } catch (err) {

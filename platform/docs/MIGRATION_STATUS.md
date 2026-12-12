@@ -2,6 +2,12 @@
 
 Production Supabase migrations are applied by hand in the SQL editor, not through `supabase db push`. This file is the record of what is live. Every new migration must receive a row here when it is run live, as part of the release checklist.
 
+## December 2026 migrations
+
+| File | What it does | Live? | Date run |
+|---|---|---|---|
+| `20261212030000_security_batch_3_verification_and_rpc_grants.sql` | Security Batch 3: `mark_resident_verified` back to service_role only (F03); `signup_track` immutable in the G5 guard and sign-up wrappers return `already_applied` cleanly (F01); `resolve_patrol_organization_id`, `resident_watch_area_id`, `security_company_staff_ids`, and `patroller_request_staff_ids` to service_role only (F44, F48, F69, F70); advisor bulk-grant audit re-asserts (F71). | Pending | |
+
 ## November 2026 migrations
 
 | File | What it does | Live? | Date run |
@@ -68,9 +74,18 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261126040000_sa_places_city_defaults.sql` | Makes the default city caller-based, keeps an explicit city, applies the sign-up city, and lists contacts with city and suburb. | Live | 2026-11-26 |
 | `20261126050000_sa_places_tighten.sql` | Tightens CHECKs (drops `city_admin`), attaches leftover unscoped rows to the first watch, and requires a city on organisations and suburbs. | Live | 2026-11-27 |
 | `20261212090000_security_batch_9_profiles_and_partners.sql` | Security Batch 9 (F14, F22, F45, F66, F16, F28, F27): guards resident verification fields, pins `criminal_profiles.created_by` and City Hub post authors, scopes away rows and hotspot camera checks, blocks resident self-verified security memberships, and limits security-partner coverage to explicitly assigned watches. | Pending | — |
-
+## December 2026 migrations
+| File | What it does | Live? | Date run |
+| `20261212080000_security_batch_8_chat_channel_locks.sql` | Batch 8 chat locks: UPDATE trigger + tightened insert/update policies (F13/F26), SOS patrol-chat RPC tied to active alerts, org/channel guard in `chat_unread_for_me` (F33/F59), and visible-message guard on `chat_message_reads` inserts (F32/F60). | Pending | Not run live yet |
+| `20261212070000_security_batch_7_incidents_and_evidence.sql` | Security Batch 7 (F04, F15, F21, F25, F31, F30): reserves incident moderation fields to moderators, pins reporter/submitter, gates profile_incidents writes and incident_acks inserts, freezes evidence incident_id, and adds a visibility check to get_evidence_summary. | Pending | |
+| `20261212050000_security_batch_5_watch_switching.sql` | Security Batch 5 (F23, F43, F64): `switch_my_watch` returns `pending` instead of self-activating a pending join (with an `ON CONFLICT ... WHERE status <> 'pending'` guard); `join_watch` and `switch_my_watch` take a per-user advisory lock before reading memberships, and a trigger limits each user to one active `nw_group` membership. | Pending | |
+| `20261212040000_security_batch_4_membership_and_roles.sql` | Security Batch 4 (F34, F47, F49, F42, F63): suspended/pending members lose legacy org access, staff cannot force-activate unaccepted or cross-watch invites or mint `nw_admin` memberships, committee cannot demote an `nw_admin`, and org promotion never grants cross-watch admin. | Pending | — |
+| `20261211010000_security_batch_1_rls.sql` | Security Batch 1 (F09/F08/F11/F10/F36/F37): drops leftover membership-only `*_org` policies on sos_alerts, patrol tables, resident_report_events and profile_match_queue; adds role/org-scoped replacements and an SOS identity-column update guard trigger. | **Pending** | — |
+| `20261212020000_security_batch_2_assign_resident.sql` | Security Batch 2 (F18): `assign_resident_to_neighborhood` now requires a destination nw_admin/committee (or platform/global staff), an in-scope resident or an approvable pending join request, never grants nw_admin/committee from `users.role`, and never strips another watch's nw_admin membership. | Pending | |
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
-
+## December 2026 migrations
+| File | What it does | Live? | Date run |
+| `20261212060000_security_batch_6_pii_guards.sql` | Security Batch 6 PII guards (F20, F05, F17, F12, F62, F19): SOS board gated to responders/intelligence for other households; resident_profiles SELECT limited to self or staff verifiers in scope; list_users_for_staff / list_neighborhood_next_of_kin gated to staff/responders; live-map RPCs gated to patrollers/responders/staff; vouch list drops raw address columns; emergency-contact candidates drop neighbour phone. | Pending | — |
 ## Edge functions
 
 - `notify-chat-message` deployed 2026-11-23.

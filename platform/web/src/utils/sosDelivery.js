@@ -96,6 +96,8 @@ export function buildSosChatQueueItem({
   text,
   coords,
   homeAddress,
+  incidentId,
+  organizationId,
   now = Date.now(),
 } = {}) {
   if (!localId) {
@@ -111,6 +113,8 @@ export function buildSosChatQueueItem({
     is_emergency: true,
     visibility: SOS_CHAT_VISIBILITY,
     type: coords ? "location" : "text",
+    incident_id: incidentId || null,
+    organization_id: organizationId || user?.organizationId || null,
     queuedAt: now,
   };
   if (coords) {

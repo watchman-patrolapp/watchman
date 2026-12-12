@@ -328,9 +328,5 @@ export function initialsFromName(name, fallback = "?") {
 }
 
 export function streetLabelForResident(row) {
-  return (
-    String(row?.street_label || "").trim() ||
-    String(row?.home_address || row?.address || "").trim() ||
-    "Street not listed"
-  );
+  return String(row?.street_label || "").trim() || "Street not listed";
 }

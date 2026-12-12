@@ -11,6 +11,7 @@ import { captureChatError } from '../utils/chatTelemetry';
 import { getChatGeolocationPosition } from '../utils/getChatGeolocation';
 import { parseChatLocationPosition } from '../utils/chatLocation';
 import { summarizeMessageForReply } from '../utils/chatMessageMerge';
+import { canAccessPatrolOpsChat } from '../../auth/roleMatrix';
 
 export const chatInputRateLimiter = new RateLimiter(30, 60000);
 
@@ -57,7 +58,7 @@ export function useChatComposer({
       sender_id: user.id,
       sender_name: user.fullName || user.email,
       sender_avatar: user.avatarUrl,
-      is_critical: templateData.isCritical,
+      is_critical: canAccessPatrolOpsChat(user?.role) ? templateData.isCritical : false,
       is_emergency: templateData.priority <= EmergencyLevel.HIGH,
       priority: templateData.priority,
       type: messageType,
@@ -65,7 +66,7 @@ export function useChatComposer({
       localTimestamp: new Date().toISOString(),
       reply_to_message_id: replyToMessage?.id || null,
       reply_preview_text: replyPreviewText,
-      visibility: chatChannelRef.current,
+      visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
       ...(hasLocation && {
         location_lat: messageContent.location_lat,
         location_lng: messageContent.location_lng,
@@ -101,8 +102,8 @@ export function useChatComposer({
             senderId: user.id,
             senderName: user.fullName || user.email,
             senderAvatar: user.avatarUrl,
-            isCritical: templateData.isCritical,
-            visibility: chatChannelRef.current,
+            isCritical: canAccessPatrolOpsChat(user?.role) ? templateData.isCritical : false,
+            visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
             replyToMessageId: replyToMessage?.id || null,
             replyPreviewText,
             clientMessageId: localId,
@@ -113,8 +114,8 @@ export function useChatComposer({
             senderId: user.id,
             senderName: user.fullName || user.email,
             senderAvatar: user.avatarUrl,
-            isCritical: templateData.isCritical,
-            visibility: chatChannelRef.current,
+            isCritical: canAccessPatrolOpsChat(user?.role) ? templateData.isCritical : false,
+            visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
             replyToMessageId: replyToMessage?.id || null,
             replyPreviewText,
             clientMessageId: localId,
@@ -151,7 +152,7 @@ export function useChatComposer({
       return;
     }
 
-    const isCritical = detectCriticalMessage(text);
+    const isCritical = detectCriticalMessage(text) && canAccessPatrolOpsChat(user?.role);
     const localId = generateSecureId();
     const replyToMessageId = options.replyToMessageId || replyToMessage?.id || null;
     const replyPreviewText =
@@ -172,7 +173,7 @@ export function useChatComposer({
       localTimestamp: new Date().toISOString(),
       reply_to_message_id: replyToMessageId,
       reply_preview_text: replyPreviewText,
-      visibility: chatChannelRef.current,
+      visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
     };
 
     if (isMountedRef.current) {
@@ -192,7 +193,7 @@ export function useChatComposer({
         senderName: user.fullName || user.email,
         senderAvatar: user.avatarUrl,
         isCritical,
-        visibility: chatChannelRef.current,
+        visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
         replyToMessageId,
         replyPreviewText,
         clientMessageId: localId,
@@ -233,7 +234,7 @@ export function useChatComposer({
       reply_to_message_id: replyToMessage?.id || null,
       reply_preview_text:
         replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
-      visibility: chatChannelRef.current,
+      visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
     };
 
     if (isMountedRef.current) {
@@ -248,7 +249,7 @@ export function useChatComposer({
         senderId: user.id,
         senderName: user.fullName || user.email,
         senderAvatar: user.avatarUrl,
-        visibility: chatChannelRef.current,
+        visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
         replyToMessageId: replyToMessage?.id || null,
         replyPreviewText:
           replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
@@ -295,7 +296,7 @@ export function useChatComposer({
       reply_to_message_id: replyToMessage?.id || null,
       reply_preview_text:
         replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
-      visibility: chatChannelRef.current,
+      visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
     };
 
     if (isMountedRef.current) {
@@ -313,7 +314,7 @@ export function useChatComposer({
         senderId: user.id,
         senderName: user.fullName || user.email,
         senderAvatar: user.avatarUrl,
-        visibility: chatChannelRef.current,
+        visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
         replyToMessageId: replyToMessage?.id || null,
         replyPreviewText:
           replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
@@ -419,7 +420,7 @@ export function useChatComposer({
         reply_to_message_id: replyToMessage?.id || null,
         reply_preview_text:
           replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
-        visibility: chatChannelRef.current,
+        visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
       };
 
       setMessages(prev => [...prev, optimisticMessage]);
@@ -439,7 +440,7 @@ export function useChatComposer({
           senderId: user.id,
           senderName: user.fullName || user.email,
           senderAvatar: user.avatarUrl,
-          visibility: chatChannelRef.current,
+          visibility: (canAccessPatrolOpsChat(user?.role) ? chatChannelRef.current : 'resident'),
           replyToMessageId: replyToMessage?.id || null,
           replyPreviewText:
             replyToMessage?.reply_preview_text || summarizeMessageForReply(replyToMessage) || null,
