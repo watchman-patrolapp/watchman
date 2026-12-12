@@ -338,6 +338,65 @@ class MessageService {
     });
   }
 
+  /**
+   * Post a queued resident SOS into patrol chat via the SECURITY DEFINER RPC
+   * (Batch 8 F26). Requires an active SOS alert for the caller; falls back to
+   * a direct insert only when the RPC is not deployed yet.
+   */
+  async postSosPatrolChat({
+    text,
+    senderId,
+    senderName,
+    senderAvatar,
+    incidentId = null,
+    organizationId = null,
+    type = 'text',
+    locationLat = null,
+    locationLng = null,
+    locationAddress = null,
+    clientMessageId = null,
+  }) {
+    await this.#ensureSession();
+    const orgId = organizationId || requireOrganizationId();
+    const { error } = await supabase.rpc('post_sos_chat_message', {
+      p_incident_id: incidentId || null,
+      p_organization_id: orgId,
+      p_text: sanitizeInput(text || ''),
+      p_sender_name: senderName ? sanitizeInput(senderName) : null,
+      p_sender_avatar: senderAvatar || null,
+      p_type: type === 'location' ? 'location' : 'text',
+      p_location_lat: locationLat ?? null,
+      p_location_lng: locationLng ?? null,
+      p_location_address: locationAddress ? sanitizeInput(locationAddress) : null,
+      p_client_message_id: clientMessageId ? String(clientMessageId) : null,
+    });
+    if (!error) return { ok: true };
+    const blob = `${error.code || ''} ${error.message || ''}`.toLowerCase();
+    const rpcMissing =
+      error.status === 404 ||
+      String(error.code) === 'PGRST202' ||
+      String(error.code) === '42883' ||
+      blob.includes('could not find the function');
+    if (!rpcMissing) throw error;
+    // Pre-migration fallback (RPC not deployed yet): direct patrol insert.
+    await insertChatMessage({
+      sender_id: senderId,
+      sender_name: sanitizeInput(senderName || ''),
+      sender_avatar: senderAvatar || null,
+      text: sanitizeInput(text || ''),
+      type: type === 'location' ? MessageType.LOCATION : MessageType.TEXT,
+      is_critical: true,
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      organization_id: orgId,
+      visibility: 'patrol',
+      ...(locationLat != null && locationLng != null
+        ? { location_lat: locationLat, location_lng: locationLng, location_address: locationAddress || '' }
+        : {}),
+      ...(clientMessageId ? { client_message_id: String(clientMessageId) } : {}),
+    });
+    return { ok: true };
+  }
+
   /** Record that the current user viewed another member's critical message. */
   async markCriticalRead(messageId) {
     const session = await this.#ensureSession();

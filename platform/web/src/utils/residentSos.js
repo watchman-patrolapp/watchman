@@ -156,6 +156,7 @@ export async function triggerResidentSos({
     orgId,
     homeAddress,
     card,
+    incidentId: incident.id,
   });
 
   return { incidentId: incident.id, coords, card, chat, homeAddress, description, orgId };
@@ -422,7 +423,7 @@ function isMissingClientMessageId(error) {
   return blob.includes("client_message_id");
 }
 
-async function broadcastSosToPatrolChat({ user, coords, description, orgId, homeAddress, card, localId }) {
+async function broadcastSosToPatrolChat({ user, coords, description, orgId, homeAddress, card, localId, incidentId }) {
   const senderName = card?.fullName || user.fullName || user.email || "Resident";
   const text = buildSosChatText({
     senderName,
@@ -445,7 +446,31 @@ async function broadcastSosToPatrolChat({ user, coords, description, orgId, home
     ...(localId ? { client_message_id: String(localId) } : {}),
   };
 
+  // Batch 8 (F26): residents may no longer insert patrol/critical chat rows
+  // directly. Post through post_sos_chat_message(), which requires an active
+  // SOS alert for this caller+org (and this incident when known). The direct
+  // insert remains only as a pre-migration fallback when the RPC is absent.
+  const insertViaRpc = async (row) => {
+    const { error } = await supabase.rpc("post_sos_chat_message", {
+      p_incident_id: incidentId || null,
+      p_organization_id: orgId,
+      p_text: row.text,
+      p_sender_name: row.sender_name,
+      p_sender_avatar: row.sender_avatar || null,
+      p_type: row.type,
+      p_location_lat: row.location_lat ?? null,
+      p_location_lng: row.location_lng ?? null,
+      p_location_address: row.location_address || null,
+      p_client_message_id: row.client_message_id || null,
+    });
+    return error;
+  };
+
   const insertSosChat = async (row) => {
+    const rpcError = await insertViaRpc(row);
+    if (!rpcError) return null;
+    if (!isRpcNotFoundError(rpcError)) return rpcError;
+
     let attempt = { ...row };
     let { error } = await supabase.from("chat_messages").insert(attempt);
     if (error && attempt.client_message_id && isMissingClientMessageId(error)) {
@@ -498,6 +523,8 @@ async function deliverSosChat(args) {
     text: chat.text,
     coords: args.coords,
     homeAddress: args.homeAddress,
+    incidentId: args.incidentId || null,
+    organizationId: args.orgId || null,
   });
   const queued = enqueueChatQueueItem(item);
   return { ...chat, queued: queued.ok === true, localId };
