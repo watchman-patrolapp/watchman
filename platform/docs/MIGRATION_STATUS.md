@@ -67,6 +67,7 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261126030000_sa_places_profile.sql` | Adds a saved home city, `my_home_area`, `set_my_home_city`, and `switch_my_watch`. | Live | 2026-11-26 |
 | `20261126040000_sa_places_city_defaults.sql` | Makes the default city caller-based, keeps an explicit city, applies the sign-up city, and lists contacts with city and suburb. | Live | 2026-11-26 |
 | `20261126050000_sa_places_tighten.sql` | Tightens CHECKs (drops `city_admin`), attaches leftover unscoped rows to the first watch, and requires a city on organisations and suburbs. | Live | 2026-11-27 |
+| `20261212020000_security_batch_2_assign_resident.sql` | Security Batch 2 (F18): `assign_resident_to_neighborhood` now requires a destination nw_admin/committee (or platform/global staff), an in-scope resident or an approvable pending join request, never grants nw_admin/committee from `users.role`, and never strips another watch's nw_admin membership. | Pending | |
 
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
 
