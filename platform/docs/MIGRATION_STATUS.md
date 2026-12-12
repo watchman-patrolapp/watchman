@@ -2,6 +2,12 @@
 
 Production Supabase migrations are applied by hand in the SQL editor, not through `supabase db push`. This file is the record of what is live. Every new migration must receive a row here when it is run live, as part of the release checklist.
 
+## December 2026 migrations
+
+| File | What it does | Live? | Date run |
+|---|---|---|---|
+| `20261212030000_security_batch_3_verification_and_rpc_grants.sql` | Security Batch 3: `mark_resident_verified` back to service_role only (F03); `signup_track` immutable in the G5 guard and sign-up wrappers return `already_applied` cleanly (F01); `resolve_patrol_organization_id`, `resident_watch_area_id`, `security_company_staff_ids`, and `patroller_request_staff_ids` to service_role only (F44, F48, F69, F70); advisor bulk-grant audit re-asserts (F71). | Pending | |
+
 ## November 2026 migrations
 
 | File | What it does | Live? | Date run |
