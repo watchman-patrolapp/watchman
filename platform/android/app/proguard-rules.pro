@@ -48,3 +48,12 @@
 
 # Android Auto car screens are created by the host through reflection-style lookups; keep them intact.
 -keep class com.watchman.app.car.** { *; }
+
+# Home-screen widget entry points are instantiated by name outside this app:
+# the AppWidgetManager creates the providers and WorkManager recreates
+# WidgetRefreshWorker from its stored class name, and the SOS screen and push
+# messaging service are manifest components. Keep their names stable under R8
+# instead of relying on manifest rewriting alone; MainActivity's widget-link
+# component check also compares against this class name at runtime.
+-keep class com.watchman.app.MainActivity { *; }
+-keep class com.watchman.app.widget.** { *; }
