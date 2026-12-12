@@ -14,6 +14,7 @@ import { readProfileSnapshot, saveProfileSnapshot } from '../offline/snapshots'
 import { termsFieldsFromUsersRow, termsSignupMetadataFrom } from '../utils/termsGate'
 import { clearOfflineSession } from '../offline/sessionCleanup'
 import { syncCarSessionFromAuth } from '../geo/carSessionSync'
+import { attestPlayIntegrity } from '../utils/playIntegrity'
 
 export function useAuth() {
   const context = useContext(AuthContext);
@@ -768,6 +769,13 @@ export const AuthProvider = ({ children }) => {
     return () => {
       cancelled = true
     }
+  }, [user?.id])
+
+  // Play Integrity attestation (Android native only, log_only server-side):
+  // fire-and-forget after session restore/sign-in; never blocks auth or SOS.
+  useEffect(() => {
+    if (!user?.id) return
+    void attestPlayIntegrity('session', { userId: user.id }).catch(() => {})
   }, [user?.id])
 
   const value = {

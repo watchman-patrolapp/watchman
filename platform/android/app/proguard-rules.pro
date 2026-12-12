@@ -40,6 +40,9 @@
 # in-app permission helper. The service is also named in the manifest.
 -keep class com.equimaps.capacitor_background_geolocation.** { *; }
 -keep class com.watchman.app.WatchmanPatrolPlugin { *; }
+-keep class com.watchman.app.PlayIntegrityPlugin { *; }
+-keep class com.google.android.play.core.integrity.** { *; }
+-dontwarn com.google.android.play.core.integrity.**
 -dontwarn com.google.android.gms.**
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
