@@ -30,21 +30,40 @@ export function cleanPlaceName(text) {
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 
-/** search_cities rows -> { id, name, province, provinceCode, nearLabel, placeType, formerly, alsoKnownAs }. */
+/** search_cities rows -> { id, name, province, provinceCode, nearLabel, placeType, countryIso2, country, formerly, alsoKnownAs }. */
 export function normalizeCityResults(data) {
   if (!Array.isArray(data)) return [];
   return data
     .map((row) => ({
       id: str(row?.id),
       name: str(row?.name),
-      province: str(row?.province),
+      province: str(row?.province) || str(row?.subdivision),
       provinceCode: str(row?.province_code),
       nearLabel: str(row?.near_label),
       placeType: str(row?.place_type),
+      countryIso2: str(row?.country_iso2).toUpperCase(),
+      country: str(row?.country),
       formerly: str(row?.formerly),
       alsoKnownAs: str(row?.also_known_as),
     }))
     .filter((row) => row.id && row.name);
+}
+
+/** register_or_find_city_for_country payload -> a CityPicker value (or null). */
+export function normalizeRegisteredCity(data) {
+  if (!data || !str(data.id) || !str(data.name)) return null;
+  return {
+    id: str(data.id),
+    name: str(data.name),
+    province: str(data.province) || str(data.subdivision),
+    provinceCode: str(data.province_code),
+    nearLabel: str(data.near_label),
+    placeType: str(data.place_type),
+    countryIso2: str(data.country_iso2).toUpperCase(),
+    country: str(data.country),
+    formerly: "",
+    alsoKnownAs: "",
+  };
 }
 
 /** "Makhanda, Eastern Cape" or "Middelburg (near Steynsburg), Eastern Cape". */
@@ -205,7 +224,7 @@ export function normalizeHomeArea(data) {
   const c = data?.city;
   const w = data?.watch;
   const city = c && str(c.id) && str(c.name)
-    ? { id: str(c.id), name: str(c.name), province: str(c.province), provinceCode: str(c.province_code), nearLabel: str(c.near_label), formerly: "", alsoKnownAs: "" }
+    ? { id: str(c.id), name: str(c.name), province: str(c.province), provinceCode: str(c.province_code), nearLabel: str(c.near_label), countryIso2: str(c.country_iso2).toUpperCase(), country: str(c.country), formerly: "", alsoKnownAs: "" }
     : null;
   const watch = w && str(w.organization_id) && str(w.name)
     ? { id: str(w.organization_id), name: str(w.name), suburb: str(w.suburb), cityId: str(w.city_id), myRole: str(w.my_role) }

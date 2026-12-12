@@ -1,4 +1,4 @@
-import { reverseGeocodeRoadName } from './reverseGeocodeNominatim';
+import { reverseGeocodeRoadName } from './reverseGeocodeNominatim.js';
 import { FALLBACK_PLACE, cityStreetVariants, searchPlace, swapSuburbForCity, viewboxAround } from './geoSearchPlace.js';
 
 export { searchPlace, viewboxAround };
@@ -154,6 +154,27 @@ function extractLines(geojson) {
   return [];
 }
 
+/** Nominatim countrycodes are lower-case ISO2; anything unusable means South Africa. */
+export function normalizeNominatimCountryCode(value) {
+  const code = String(value || '').trim().toLowerCase();
+  return /^[a-z]{2}$/.test(code) ? code : 'za';
+}
+
+/** The search URL (exported for tests); countryCode defaults to 'za'. */
+export function buildNominatimSearchUrl(q, { countryCode = 'za', viewbox = '', polygon = false, limit = '8' } = {}) {
+  const params = new URLSearchParams({
+    format: 'json',
+    addressdetails: '1',
+    countrycodes: normalizeNominatimCountryCode(countryCode),
+    limit: String(limit),
+    q,
+    bounded: '0',
+  });
+  if (viewbox) params.set('viewbox', viewbox);
+  if (polygon) params.set('polygon_geojson', '1');
+  return `https://nominatim.openstreetmap.org/search?${params}`;
+}
+
 function rowToHit(row) {
   const lat = Number(row.lat);
   const lng = Number(row.lon ?? row.lng);
@@ -169,6 +190,8 @@ function rowToHit(row) {
     name,
     className: row.class || '',
     type: row.type || '',
+    subdivision: row.address?.state || row.address?.county || row.address?.region || '',
+    countryCode: row.address?.country_code || '',
     lines: extractLines(row.geojson),
   };
 }
@@ -253,18 +276,8 @@ function nearestCorner(linesA, linesB) {
   return best;
 }
 
-async function nominatimSearch(q, { polygon = false, viewbox = '' } = {}) {
-  const params = new URLSearchParams({
-    format: 'json',
-    addressdetails: '1',
-    countrycodes: 'za',
-    limit: '8',
-    q,
-    bounded: '0',
-  });
-  if (viewbox) params.set('viewbox', viewbox);
-  if (polygon) params.set('polygon_geojson', '1');
-  const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+async function nominatimSearch(q, { polygon = false, viewbox = '', countryCode = 'za' } = {}) {
+  const res = await fetch(buildNominatimSearchUrl(q, { polygon, viewbox, countryCode }), {
     headers: {
       Accept: 'application/json',
       'Accept-Language': 'en',
@@ -276,7 +289,8 @@ async function nominatimSearch(q, { polygon = false, viewbox = '' } = {}) {
   return (Array.isArray(rows) ? rows : []).map(rowToHit).filter(Boolean);
 }
 
-async function photonSearch(q, bias) {
+async function photonSearch(q, bias, countryCode = 'za') {
+  const wantedCountry = normalizeNominatimCountryCode(countryCode).toUpperCase();
   const params = new URLSearchParams({
     q,
     lat: String(bias.lat),
@@ -297,7 +311,7 @@ async function photonSearch(q, bias) {
       const lat = Number(coords?.[1]);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
       const p = f.properties || {};
-      if (p.countrycode && String(p.countrycode).toUpperCase() !== 'ZA') return null;
+      if (p.countrycode && String(p.countrycode).toUpperCase() !== wantedCountry) return null;
       const name = p.name || p.street || '';
       const bits = [name, p.district, p.city].filter(Boolean);
       const extent = Array.isArray(p.extent) ? p.extent : null;
@@ -315,7 +329,7 @@ async function photonSearch(q, bias) {
     .filter(Boolean);
 }
 
-async function collectHits(query, bias, { polygon = false } = {}) {
+async function collectHits(query, bias, { polygon = false, countryCode = 'za' } = {}) {
   const variants = queryVariants(query, bias?.place);
   const collected = [];
   let nominatimCalls = 0;
@@ -323,17 +337,17 @@ async function collectHits(query, bias, { polygon = false } = {}) {
   for (const variant of variants) {
     if (nominatimCalls >= 3) break;
     if (nominatimCalls > 0) await sleep(1100);
-    const rows = await nominatimSearch(variant, { polygon, viewbox: bias?.viewbox });
+    const rows = await nominatimSearch(variant, { polygon, viewbox: bias?.viewbox, countryCode });
     nominatimCalls += 1;
     collected.push(...rows);
     if (collected.length) break;
   }
 
   if (!collected.length) {
-    const photonHits = await photonSearch(variants[0] || query, bias);
+    const photonHits = await photonSearch(variants[0] || query, bias, countryCode);
     collected.push(...photonHits);
     if (!photonHits.length && variants[1]) {
-      collected.push(...(await photonSearch(variants[1], bias)));
+      collected.push(...(await photonSearch(variants[1], bias, countryCode)));
     }
   }
 
@@ -341,7 +355,7 @@ async function collectHits(query, bias, { polygon = false } = {}) {
 }
 
 async function streetGeometry(query, bias) {
-  let hits = await collectHits(query, bias, { polygon: true });
+  let hits = await collectHits(query, bias, { polygon: true, countryCode: bias?.countryCode });
   let named = hits.filter((h) => namesLikelySame(query, h.name || h.label));
   if (!named.length) named = hits;
 
@@ -352,6 +366,7 @@ async function streetGeometry(query, bias) {
     const retry = await nominatimSearch(city ? `${named[0].name}, ${city}` : named[0].name, {
       polygon: true,
       viewbox: bias?.viewbox,
+      countryCode: bias?.countryCode,
     });
     lines = retry.flatMap((h) => h.lines || []);
     if (retry[0]?.name) named = retry;
@@ -380,6 +395,32 @@ async function searchIntersection(streets, bias) {
   };
 }
 
+const PLACE_TYPES = new Set(['city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'neighborhood', 'county', 'state', 'province', 'district', 'region', 'municipality', 'isolated_dwelling', 'farm', 'locality']);
+
+/**
+ * City/town suggestions from Nominatim for the CityPicker fallback, scoped to
+ * one country (options.countryCode, default 'za').
+ * @returns {Promise<Array<{ name, lat, lng, subdivision, countryCode, label }>>}
+ */
+export async function searchNominatimCities(query, options = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const countryCode = normalizeNominatimCountryCode(options.countryCode);
+  const rows = await nominatimSearch(q, { countryCode, limit: String(options.limit || 8) });
+  return rows
+    .filter((hit) => hit.name && (hit.className === 'place' || PLACE_TYPES.has(hit.type)))
+    .filter((hit) => !hit.countryCode || normalizeNominatimCountryCode(hit.countryCode) === countryCode)
+    .slice(0, options.limit || 5)
+    .map((hit) => ({
+      name: hit.name,
+      lat: hit.lat,
+      lng: hit.lng,
+      subdivision: hit.subdivision || '',
+      countryCode: hit.countryCode || countryCode.toUpperCase(),
+      label: hit.label || hit.name,
+    }));
+}
+
 /**
  * Forward-geocode an address near options.biasLat / biasLng (else the fallback bias).
  * options.cityName / cityAliases / province / suburb steer the retries ("…, <city>", street only);
@@ -391,14 +432,14 @@ export async function searchNominatim(query, options = {}) {
   if (!q) return null;
   const lat = Number(options.biasLat) || SEARCH_BIAS.lat;
   const lng = Number(options.biasLng) || SEARCH_BIAS.lng;
-  const bias = { lat, lng, place: searchPlace(options), viewbox: viewboxAround(lat, lng) };
+  const bias = { lat, lng, place: searchPlace(options), viewbox: viewboxAround(lat, lng), countryCode: normalizeNominatimCountryCode(options.countryCode) };
 
   const intersection = parseIntersectionQuery(q);
   if (intersection) {
     return searchIntersection(intersection, bias);
   }
 
-  const collected = await collectHits(q, bias);
+  const collected = await collectHits(q, bias, { countryCode: bias.countryCode });
   const best = pickBest(collected, q, bias);
   if (!best) return null;
   return {
