@@ -54,6 +54,26 @@ internal object CarUi {
         return builder.build()
     }
 
+    /**
+     * An icon-only action for a map action strip (`MapController.setMapActionStrip`).
+     *
+     * Car App Library 1.7.0 map-strip constraints (`ACTIONS_CONSTRAINTS_MAP`): at most 4 actions,
+     * icon actions only — a custom title counts against a zero title budget and throws. No
+     * background colour (only a primary action may carry one, and the strip needs no primary)
+     * and no primary flag, so just the tinted icon. The host draws these as the vertical
+     * Maps-style button column on the right edge of the map.
+     */
+    fun mapAction(
+        ctx: CarContext,
+        @DrawableRes icon: Int,
+        tint: CarColor?,
+        onClick: () -> Unit,
+    ): Action =
+        Action.Builder()
+            .setIcon(CarTheme.icon(ctx, icon, tint))
+            .setOnClickListener { onClick() }
+            .build()
+
     fun message(
         ctx: CarContext,
         message: CharSequence,
