@@ -69,3 +69,4 @@ jobs:
           deno check platform/supabase/functions/admin-delete-user/index.ts
           deno check platform/supabase/functions/notify-chat-message/index.ts
           deno check platform/supabase/functions/notify-resident-event/index.ts
+          deno check platform/supabase/functions/verify-play-integrity/index.ts
