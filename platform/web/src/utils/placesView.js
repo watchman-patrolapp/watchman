@@ -241,6 +241,7 @@ export function switchConfirmText(fromWatch, toWatch) {
 /** Friendly copy after switch_my_watch. */
 export function switchResultCopy(result) {
   const name = str(result?.name) || "the watch";
+  if (result?.status === "pending") return { tone: "info", title: `Your request to join ${name} is waiting`, body: "" };
   if (result?.status === "switched") {
     return { tone: "success", title: `You've moved to ${name}`, body: result?.from_name ? `You're no longer in ${result.from_name}.` : "" };
   }
