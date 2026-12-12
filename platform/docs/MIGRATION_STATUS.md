@@ -24,6 +24,7 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261212170500_flip_avatars_bucket_private.sql` | Avatars private step 2 (guarded flip): refuses to run unless Migration A's `avatars_select_owner_or_org` policy exists, then sets `avatars` `public = false`. Run **only after** the 1.0.13 signing/authenticated-fetch clients are live. | **Applied (12 Dec 2026)** | **12 Dec 2026** |
 | `20261212180000_international_countries_layer.sql` | International Places Layer: country metadata columns + curated starter countries (inactive, live toggles preserved on re-run), `list_active_countries` / `admin_list_countries` / `admin_set_country_active` (global staff only, last-active-country guard), multi-country `search_cities(p_country_iso2 DEFAULT 'ZA')`, and `register_or_find_city_for_country`. ZA stays active/default with no picker friction while it is the only active country. | **Applied** | **12 Dec 2026** |
 | `20261212190000_play_integrity_checks.sql` | Google Play Integrity audit log: `public.play_integrity_checks` written only by the `verify-play-integrity` Edge Function (`service_role`); global app staff / platform staff SELECT only; regular users, `nw_admin` and `anon` cannot read or write. See `PLAY_INTEGRITY_SETUP.md` (ships in `log_only` mode). | **Applied** | **12 Dec 2026** |
+| `20261212200000_app_update_pushes.sql` | Audit log for the `notify-app-update` "New Version Available" FCM push (`public.app_update_pushes`, plus `app_update_push_in_cooldown()` 1-hour same-version guard): rows written only by the Edge Function (`service_role`) for live sends; global/platform staff SELECT only. Run live **before** deploying `notify-app-update`. | **Pending — run in SQL editor** | — |
 
 ## November 2026 migrations
 
@@ -96,5 +97,6 @@ All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
 
 - `verify-play-integrity` — Deployed 12 Dec 2026; verified end-to-end on Android `1.0.14` (`versionCode 16`) in `log_only` mode (`PLAY_RECOGNIZED`, `MEETS_DEVICE_INTEGRITY`, `reason = 'ok'`).
 - `delete-my-account`, `admin-delete-user`, `notify-chat-message`, `notify-resident-event` — Deployed 12 Dec 2026.
+- `notify-app-update` — **Pending deploy** (owner: `npx supabase@2 functions deploy notify-app-update --project-ref pfjcxewlsqmfajrogvdo`, after running `20261212200000_app_update_pushes.sql` live).
 
 Older migrations, before November 2026, were applied earlier; see [MIGRATION_VERSION_REPAIR.md](MIGRATION_VERSION_REPAIR.md).
