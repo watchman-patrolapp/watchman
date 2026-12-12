@@ -6,11 +6,13 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
-import androidx.car.app.model.OnContentRefreshListener
-import androidx.car.app.model.PlaceListMapTemplate
+import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import androidx.car.app.navigation.model.MapController
+import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -34,11 +36,20 @@ import kotlin.math.min
 /**
  * The root screen: a map with a stats row, open SOS, nearby incidents and other patrollers.
  *
- * Template quota: a PlaceListMapTemplate update is only free when the title, the number of rows and
- * every row title stay the same. So the title is constant, the live stats live in the TEXT of the
- * fixed first row, and a timer refresh only rewrites texts. When rows would change it keeps the
- * current ones and says "New updates · tap refresh"; the change lands on a user refresh, on coming
- * back from another screen, or on the first load (all free).
+ * Layout (Android Auto v2): a [MapWithContentTemplate] whose content is a [ListTemplate] (the
+ * same rows this screen always showed), with the three driving actions — SOS, patrol
+ * sign-in/out, quick report — as icon-only buttons in the map action strip
+ * ([MapController.setMapActionStrip]), which the host draws as the vertical Maps-style column
+ * on the right edge of the map. There is deliberately no horizontal ActionStrip as well: the
+ * map strip is the only strip, so nothing is duplicated. The fourth map slot is Nearby when
+ * there is something nearby to open, otherwise Refresh (the user-driven refresh that lands
+ * pending row changes). Requires Car API 7 (see AndroidManifest `minCarApiLevel`).
+ *
+ * Template quota: a list update is only free when the title, the number of rows and every row
+ * title stay the same. So the title is constant, the live stats live in the TEXT of the fixed
+ * first row, and a timer refresh only rewrites texts. When rows would change it keeps the
+ * current ones and says "New updates · tap refresh"; the change lands on a user refresh, on
+ * coming back from another screen, or on the first load (all free).
  */
 class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
 
@@ -200,19 +211,28 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
 
         val data = shown
         val onPatrol = data?.me?.onPatrol ?: (snapshot?.active == true)
-        val strip = actionStrip(onPatrol)
-        // Constant title + APP_ICON on every render (free refresh); the host ActionStrip overlaps
-        // this header band instead of the status row.
-        val builder = PlaceListMapTemplate.Builder()
-            .setTitle(carContext.getString(R.string.app_name))
-            .setHeaderAction(Action.APP_ICON)
-            .setActionStrip(strip)
-            .setOnContentRefreshListener(OnContentRefreshListener { onContentRefresh() })
-        applyAnchor(builder)
+        val showNearby = data != null && CarLogic.showNearby(data.sos.size, data.incidents.map { it.distanceKm })
+        // Constant title + APP_ICON header on every render (free refresh). The vertical map
+        // strip carries SOS / patrol / report; ListTemplate has no host content-refresh
+        // listener, so its Refresh slot (when Nearby is not shown) calls onContentRefresh().
+        val content = ListTemplate.Builder()
+            .setHeader(
+                Header.Builder()
+                    .setTitle(carContext.getString(R.string.app_name))
+                    .setStartHeaderAction(Action.APP_ICON)
+                    .build(),
+            )
+        val mapTemplate = MapWithContentTemplate.Builder()
+            .setMapController(
+                MapController.Builder()
+                    .setMapActionStrip(mapActionStrip(onPatrol, showNearby))
+                    .build(),
+            )
 
         val snap = snapshot
         if (data == null && (snap == null || !snap.active)) {
-            return Model(builder.setLoading(true).build(), "loading|$onPatrol")
+            val loading = mapTemplate.setContentTemplate(content.setLoading(true).build()).build()
+            return Model(loading, "loading|$onPatrol|${if (showNearby) "N" else "R"}")
         }
 
         val now = System.currentTimeMillis()
@@ -234,7 +254,11 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
             }
         }
         signature.append(if (onPatrol) "P" else "I")
-        return Model(builder.setItemList(items.build()).build(), signature.toString())
+        signature.append(if (showNearby) "N" else "R")
+        val template = mapTemplate
+            .setContentTemplate(content.setSingleList(items.build()).build())
+            .build()
+        return Model(template, signature.toString())
     }
 
     private fun failureModel(kind: FailKind): Model {
@@ -253,49 +277,52 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         return Model(template, "fail|$kind|$message")
     }
 
-    private fun applyAnchor(builder: PlaceListMapTemplate.Builder) {
-        if (CarLocation.hasPermission(carContext)) builder.setCurrentLocationEnabled(true)
-        val snap = snapshot
-        val snapPoint = if (snap?.lat != null && snap.lng != null) LatLngAcc(snap.lat, snap.lng, snap.accuracy) else null
-        val data = shown ?: CarDashboardCache.latest
-        val anchor = CarLogic.pickMapAnchor(lastFix, data?.me?.lastFix, snapPoint, data?.orgCenter) ?: return
-        // The anchor centres the map and its marker is the driver's own pin.
-        builder.setAnchor(CarUi.place(carContext, anchor.lat, anchor.lng, R.drawable.ic_car_pin_patroller, CarTheme.primary))
-    }
-
-    private fun actionStrip(onPatrol: Boolean): ActionStrip {
-        val first = if (onPatrol) {
-            CarUi.action(carContext, R.string.car_end_patrol, R.drawable.ic_car_end_patrol, CarTheme.primary) {
+    /**
+     * The vertical map-overlay strip (top-right of the map, Maps-style), icon-only, max 4:
+     * SOS, patrol sign-in/out, quick report, plus Nearby (when there is something nearby) or
+     * Refresh. SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
+     * driving. The patrol button keeps its live state: exit icon + green tint on patrol,
+     * sign-in icon + primary tint off duty, both opening the existing confirm flows.
+     */
+    private fun mapActionStrip(onPatrol: Boolean, showNearby: Boolean): ActionStrip {
+        val patrol = if (onPatrol) {
+            CarUi.mapAction(carContext, R.drawable.ic_car_end_patrol, CarTheme.success) {
                 screenManager.push(EndPatrolConfirmScreen(carContext))
             }
         } else {
-            CarUi.action(carContext, R.string.car_check_in, R.drawable.ic_car_check_in, CarTheme.primary) {
+            CarUi.mapAction(carContext, R.drawable.ic_car_check_in, CarTheme.primary) {
                 screenManager.push(CheckInScreen(carContext, null))
             }
         }
-        val data = shown
         val strip = ActionStrip.Builder()
-            .addAction(first)
+            // Red tint only: map-strip actions may not carry a background (see CarUi.mapAction).
             .addAction(
-                CarUi.action(carContext, R.string.car_report, R.drawable.ic_car_report, CarTheme.warning) {
-                    screenManager.push(QuickReportScreen(carContext))
-                },
-            )
-            // Red tint only: the host may reject a background on a map ActionStrip item.
-            .addAction(
-                CarUi.action(carContext, R.string.car_sos, R.drawable.ic_car_sos, CarTheme.sosAction) {
+                CarUi.mapAction(carContext, R.drawable.ic_car_sos, CarTheme.sosAction) {
                     screenManager.push(SosConfirmScreen(carContext))
                 },
             )
-        if (data != null && CarLogic.showNearby(data.sos.size, data.incidents.map { it.distanceKm })) {
+            .addAction(patrol)
+            .addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_report, CarTheme.warning) {
+                    screenManager.push(QuickReportScreen(carContext))
+                },
+            )
+        if (showNearby) {
             strip.addAction(
-                CarUi.action(carContext, R.string.car_nearby, R.drawable.ic_car_nearby, CarTheme.accent) {
+                CarUi.mapAction(carContext, R.drawable.ic_car_nearby, CarTheme.accent) {
                     screenManager.push(IncidentsScreen(carContext))
+                },
+            )
+        } else {
+            strip.addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_refresh, CarTheme.muted) {
+                    onContentRefresh()
                 },
             )
         }
         return strip.build()
     }
+
     /** Row 1: always first, always browsable, title is the patrol state, one stats line in the TEXT. */
     private fun statsRow(data: Dashboard?, snap: PatrolSnapshot?, now: Long): Pair<Row, String> {
         val me = data?.me
