@@ -9,7 +9,7 @@ export function orgCityValue(org, citiesById) {
   const id = str(org?.city_id);
   if (!id) return null;
   const row = citiesById instanceof Map ? citiesById.get(id) : null;
-  return { id, name: str(row?.name) || "This city", province: str(row?.province), nearLabel: "" };
+  return { id, name: str(row?.name) || "This city", province: str(row?.province), nearLabel: "", countryIso2: str(row?.country_iso2), country: str(row?.country) };
 }
 
 /** Suburbs to offer for a city: that city's, plus any not yet linked to a city. All when no city. */

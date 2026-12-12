@@ -43,7 +43,7 @@ test("city results keep only display fields and drop broken rows", () => {
     { id: "3" },
   ]);
   assert.deepEqual(rows, [
-    { id: "1", name: "Gqeberha", province: "Eastern Cape", provinceCode: "EC", nearLabel: "", placeType: "city", formerly: "Port Elizabeth", alsoKnownAs: "" },
+    { id: "1", name: "Gqeberha", province: "Eastern Cape", provinceCode: "EC", nearLabel: "", placeType: "city", countryIso2: "", country: "", formerly: "Port Elizabeth", alsoKnownAs: "" },
   ]);
   assert.deepEqual(normalizeCityResults(null), []);
 });
@@ -175,13 +175,13 @@ test("home area keeps display fields only", () => {
     can_change_watch: true,
   });
   assert.deepEqual(area, {
-    city: { id: "c1", name: "Gqeberha", province: "Eastern Cape", provinceCode: "ZA-EC", nearLabel: "", formerly: "", alsoKnownAs: "" },
+    city: { id: "c1", name: "Gqeberha", province: "Eastern Cape", provinceCode: "ZA-EC", nearLabel: "", countryIso2: "", country: "", formerly: "", alsoKnownAs: "" },
     citySaved: true,
     watch: { id: "o1", name: "Theescombe NW", suburb: "Theescombe", cityId: "c1", myRole: "resident" },
     waiting: [{ id: "o2", name: "Walmer Watch", suburb: "" }],
     canChangeWatch: true,
   });
-  assert.ok(!/count|population/.test(JSON.stringify(area)));
+  assert.ok(!/member_count|memberCount|population/.test(JSON.stringify(area))); // "country" carries no count
   assert.deepEqual(normalizeHomeArea(null), { city: null, citySaved: false, watch: null, waiting: [], canChangeWatch: false });
   assert.equal(normalizeHomeArea({ can_change_watch: "yes" }).canChangeWatch, false);
 });

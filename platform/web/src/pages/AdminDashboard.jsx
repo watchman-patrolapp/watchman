@@ -13,6 +13,7 @@ import { FaArrowLeft, FaFileExcel, FaPrint, FaFilePdf, FaUsers, FaClock, FaShiel
 import LivePatrolMap from '../components/LivePatrolMap';
 import AdminPatrolRoutesSection from '../components/admin/AdminPatrolRoutesSection';
 import HouseholdsAwayCard from '../components/patrol/HouseholdsAwayCard';
+import CountriesAdminSection from '../components/admin/CountriesAdminSection';
 import { enrichPatrolRowsWithAvatars } from '../utils/enrichPatrolAvatars';
 import PatrollerPhotoPreview from '../components/patrol/PatrollerPhotoPreview';
 import { ChartSkeleton, StatCard, SectionCard } from '../components/admin/dashboard/AdminDashboardWidgets';
@@ -96,6 +97,7 @@ export default function AdminDashboard() {
   const isPatrollerReviewer = canReviewPatrollerRequests(user?.role);
   const isPlatformConsoleUser = canAccessPlatformConsole(user?.platformRole);
   const isGlobalAppUser = isGlobalAppRole(user?.role);
+  const canManageCountries = isGlobalAppUser || isPlatformConsoleUser;
   const canOpenResidentPreview = canPreviewResidentHome(user?.role);
   const canOpenHousehold = isHouseholdModeRole(user?.role) && canUseHouseholdMode(user?.role);
   const canEditEmergencyContacts = canManageEmergencyDirectory(user?.role, user?.platformRole);
@@ -633,6 +635,12 @@ export default function AdminDashboard() {
         />
 
         <HouseholdsAwayCard className="mb-8" />
+
+        {canManageCountries ? (
+          <SectionCard title="🌍 Countries">
+            <CountriesAdminSection />
+          </SectionCard>
+        ) : null}
 
         {/* ── Currently on Patrol (live ops first) ── */}
         <OnPatrolSection
