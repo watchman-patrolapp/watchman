@@ -184,8 +184,10 @@ BEGIN
 
   v_ref := CASE WHEN v_has_topic_fn THEN 'realtime.topic()' ELSE 'topic' END;
 
-  EXECUTE 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY';
-  EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE realtime.messages TO authenticated';
+  -- On hosted Supabase realtime.messages is owned by supabase_realtime_admin
+  -- and already has RLS enabled, so ALTER TABLE ... ENABLE ROW LEVEL SECURITY
+  -- fails with 42501 there; it is therefore not attempted here.
+  EXECUTE 'GRANT SELECT, INSERT ON TABLE realtime.messages TO authenticated';
 
   -- Permissive policies.
   EXECUTE 'DROP POLICY IF EXISTS batch13_realtime_typing_select ON realtime.messages';
