@@ -1,13 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FaExpand } from 'react-icons/fa';
 import PatrollerPhotoPreview from '../../../components/patrol/PatrollerPhotoPreview';
+import { useChatMediaSrc } from '../../../utils/privateMedia';
 
 export const ImageMessage = React.memo(function ImageMessage({ url, alt }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Stored chat-media refs (legacy public URL or `<org_id>/images/...`) sign
+  // at display time; blob:/data: optimistic previews pass through unchanged.
+  const signedUrl = useChatMediaSrc(url);
+  const displayUrl = signedUrl || '';
 
-  if (hasError) {
+  useEffect(() => {
+    setIsLoaded(false);
+    setHasError(false);
+  }, [displayUrl]);
+
+  if (hasError || signedUrl === null) {
     return (
       <div className="max-w-[250px] h-32 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center text-gray-500 text-sm">
         Image unavailable
@@ -26,8 +36,9 @@ export const ImageMessage = React.memo(function ImageMessage({ url, alt }) {
         aria-label={`View ${title}`}
       >
         {!isLoaded && <div className="max-w-[250px] h-32 bg-gray-100 dark:bg-gray-800 rounded-lg animate-pulse" />}
+        {displayUrl ? (
         <img
-          src={url}
+          src={displayUrl}
           alt={title}
           className={`max-w-[250px] max-h-[250px] rounded-lg object-cover transition group-hover:opacity-90 ${
             isLoaded ? 'opacity-100' : 'opacity-0 absolute inset-0'
@@ -36,17 +47,18 @@ export const ImageMessage = React.memo(function ImageMessage({ url, alt }) {
           onError={() => setHasError(true)}
           loading="lazy"
         />
+        ) : null}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition group-hover:bg-black/10 group-hover:opacity-100">
           <FaExpand className="h-6 w-6 text-white drop-shadow-lg" aria-hidden />
         </div>
       </button>
 
       <PatrollerPhotoPreview
-        key={previewOpen ? `chat-img-${url}` : 'chat-img-closed'}
+        key={previewOpen ? `chat-img-${displayUrl}` : 'chat-img-closed'}
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         name={title}
-        imageUrls={[url]}
+        imageUrls={displayUrl ? [displayUrl] : []}
         initialIndex={0}
       />
     </>

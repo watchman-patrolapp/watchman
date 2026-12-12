@@ -6,6 +6,14 @@ Status: **implemented** (November 2026). The incident, community and City Hub bu
 2. `20261106215000_private_media_store_paths.sql` (rewrite stored public URLs to object paths), then `20261107020000_private_media_keep_unparsed_entries.sql` (keeps entries the parser cannot convert instead of dropping them).
 3. `20261106220000_flip_incident_community_city_hub_buckets_private.sql` (sets `public = false`; refuses to run if the earlier steps are missing).
 
+`chat-media` (patrol chat images and voice notes) follows the same two-step pattern and is **pending rollout**:
+
+1. `20261212160000_chat_media_private_rls.sql` adds org-scoped `storage.objects` policies (new uploads to `<org_id>/images/...` / `<org_id>/voice/...`; legacy `images/...` / `voice/...` objects stay readable through the referencing `chat_messages` row, so no object move is needed). The bucket stays public at this step.
+2. Deploy the web + Android clients that upload org-prefixed paths and sign chat-media URLs at display time (`platform/web/src/chat/services/storageService.js`, `platform/web/src/utils/privateMedia.js`).
+3. `20261212160500_flip_chat_media_bucket_private.sql` sets `public = false` and refuses to run if step 1 is missing.
+
+`avatars` is deliberately untouched: the Android home-screen widget fetches it natively and it will be handled separately.
+
 The rest of this file is the original analysis and call-site inventory. It is kept as a record of why the work was ordered this way and describes the state **before** the change. See [`PRIVATE_MEDIA_COPY_ON_SHARE.md`](PRIVATE_MEDIA_COPY_ON_SHARE.md) for how City Hub shares copy media.
 
 ---

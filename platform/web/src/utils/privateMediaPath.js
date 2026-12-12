@@ -1,12 +1,47 @@
 export const INCIDENT_PHOTOS_BUCKET = "incident-photos";
 export const COMMUNITY_MEDIA_BUCKET = "community-media";
 export const CITY_HUB_PHOTO_BUCKET = "city-hub-photos";
+export const CHAT_MEDIA_BUCKET = "chat-media";
 
 export const PRIVATE_MEDIA_BUCKETS = [
   INCIDENT_PHOTOS_BUCKET,
   COMMUNITY_MEDIA_BUCKET,
   CITY_HUB_PHOTO_BUCKET,
+  CHAT_MEDIA_BUCKET,
 ];
+
+/** Chat uploads are `<org_id>/images/...` (new) or `images/...` (legacy). */
+export const CHAT_MEDIA_KINDS = ["images", "voice"];
+
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Canonical chat-media object path for a new upload:
+ * `${orgId}/${kind}/${fileName}`. Returns null for a missing/non-UUID org,
+ * an unknown kind, or a file name that is not a single safe path segment.
+ */
+export function chatMediaObjectPath(orgId, kind, fileName) {
+  if (typeof orgId !== "string" || !UUID_LIKE.test(orgId.trim())) return null;
+  if (!CHAT_MEDIA_KINDS.includes(kind)) return null;
+  if (typeof fileName !== "string") return null;
+  const name = fileName.trim();
+  if (
+    !name ||
+    name.startsWith("/") ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("..") ||
+    name.includes("\0")
+  ) {
+    return null;
+  }
+  return `${orgId.trim()}/${kind}/${name}`;
+}
+
+/** True when `stored` resolves to a chat-media object (URL or bare path). */
+export function isChatMediaRef(stored) {
+  return resolveMediaRef(stored, CHAT_MEDIA_BUCKET)?.bucket === CHAT_MEDIA_BUCKET;
+}
 
 function sanitizeObjectPath(raw) {
   if (!raw) return null;
