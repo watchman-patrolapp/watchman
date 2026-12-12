@@ -109,7 +109,9 @@ export async function triggerResidentSos({
 
   const incidentRow = {
     type: "SOS",
-    status: "approved",
+    // Residents create pending incidents only (Batch 7 trigger pins this too);
+    // the SOS board reads sos_alerts, not incidents.status.
+    status: "pending",
     description,
     submitted_by: user.id,
     submitted_by_name: card.fullName,
