@@ -140,6 +140,7 @@ export default function ResidentSosControl({ user, organizationId, notes = "" })
           homeAddress: result.homeAddress,
           card: result.card,
           localId: result.chat?.localId,
+          incidentId: result.incidentId,
         };
         setChatLocalId(result.chat?.localId || null);
         setChatQueued(result.chat?.queued === true);

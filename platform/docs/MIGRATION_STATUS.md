@@ -68,6 +68,12 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261126040000_sa_places_city_defaults.sql` | Makes the default city caller-based, keeps an explicit city, applies the sign-up city, and lists contacts with city and suburb. | Live | 2026-11-26 |
 | `20261126050000_sa_places_tighten.sql` | Tightens CHECKs (drops `city_admin`), attaches leftover unscoped rows to the first watch, and requires a city on organisations and suburbs. | Live | 2026-11-27 |
 
+## December 2026 migrations
+
+| File | What it does | Live? | Date run |
+|---|---|---|---|
+| `20261212080000_security_batch_8_chat_channel_locks.sql` | Batch 8 chat locks: UPDATE trigger + tightened insert/update policies (F13/F26), SOS patrol-chat RPC tied to active alerts, org/channel guard in `chat_unread_for_me` (F33/F59), and visible-message guard on `chat_message_reads` inserts (F32/F60). | Pending | Not run live yet |
+
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
 
 ## Edge functions

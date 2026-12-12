@@ -19,7 +19,23 @@ export async function flushChatQueueItem(raw) {
   const replyToMessageId = item.reply_to_message_id || null;
   const replyPreviewText = item.reply_preview_text || null;
 
+  const isPatrolSos = item.visibility === 'patrol' && !!item.is_critical;
+
   try {
+    if (isPatrolSos && item.type === MessageType.TEXT) {
+      await messageService.postSosPatrolChat({
+        text: item.text,
+        senderId,
+        senderName,
+        senderAvatar,
+        incidentId: item.incident_id || null,
+        organizationId: item.organization_id || item.sos?.organizationId || null,
+        type: 'text',
+        clientMessageId,
+      });
+      return { ok: true };
+    }
+
     if (item.type === MessageType.TEXT) {
       await messageService.sendText({
         text: item.text,
@@ -31,6 +47,23 @@ export async function flushChatQueueItem(raw) {
         clientMessageId,
         replyToMessageId,
         replyPreviewText,
+      });
+      return { ok: true };
+    }
+
+    if (isPatrolSos && item.type === MessageType.LOCATION) {
+      await messageService.postSosPatrolChat({
+        text: item.text || '',
+        senderId,
+        senderName,
+        senderAvatar,
+        incidentId: item.incident_id || null,
+        organizationId: item.organization_id || item.sos?.organizationId || null,
+        type: 'location',
+        locationLat: item.location_lat ?? null,
+        locationLng: item.location_lng ?? null,
+        locationAddress: item.location_address || null,
+        clientMessageId,
       });
       return { ok: true };
     }
