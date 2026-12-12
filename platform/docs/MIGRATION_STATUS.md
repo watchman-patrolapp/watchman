@@ -78,6 +78,9 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261211010000_security_batch_1_rls.sql` | Security Batch 1 (F09/F08/F11/F10/F36/F37): drops leftover membership-only `*_org` policies on sos_alerts, patrol tables, resident_report_events and profile_match_queue; adds role/org-scoped replacements and an SOS identity-column update guard trigger. | **Pending** | — |
 | `20261212020000_security_batch_2_assign_resident.sql` | Security Batch 2 (F18): `assign_resident_to_neighborhood` now requires a destination nw_admin/committee (or platform/global staff), an in-scope resident or an approvable pending join request, never grants nw_admin/committee from `users.role`, and never strips another watch's nw_admin membership. | Pending | |
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
+## December 2026 migrations
+| File | What it does | Live? | Date run |
+| `20261212060000_security_batch_6_pii_guards.sql` | Security Batch 6 PII guards (F20, F05, F17, F12, F62, F19): SOS board gated to responders/intelligence for other households; resident_profiles SELECT limited to self or staff verifiers in scope; list_users_for_staff / list_neighborhood_next_of_kin gated to staff/responders; live-map RPCs gated to patrollers/responders/staff; vouch list drops raw address columns; emergency-contact candidates drop neighbour phone. | Pending | — |
 ## Edge functions
 
 - `notify-chat-message` deployed 2026-11-23.
