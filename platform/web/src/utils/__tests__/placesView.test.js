@@ -208,6 +208,7 @@ test("switch confirm and result copy", () => {
     { tone: "success", title: "You've moved to Walmer Watch", body: "You're no longer in Theescombe NW." });
   assert.equal(switchResultCopy({ status: "joined", name: "W" }).title, "Welcome to W");
   assert.equal(switchResultCopy({ status: "already_member", name: "W" }).tone, "info");
+  assert.equal(switchResultCopy({ status: "pending", name: "Walmer Watch" }).title, "Your request to join Walmer Watch is waiting");
   assert.equal(switchResultCopy({}), null);
 });
 
