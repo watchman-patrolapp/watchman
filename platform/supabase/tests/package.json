@@ -1,0 +1,18 @@
+{
+  "name": "watchman-supabase-tests",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Local PGlite suites and SQL hygiene check for Supabase migrations. Isolated from platform/web so its node_modules never affect the app install.",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "test": "node run_pglite_tests.mjs && node check_sql_hygiene.mjs",
+    "test:pglite": "node run_pglite_tests.mjs",
+    "check:sql-hygiene": "node check_sql_hygiene.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.0"
+  }
+}

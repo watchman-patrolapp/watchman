@@ -1,0 +1,71 @@
+name: SQL and Edge Functions CI
+
+# Runs the offline checks that do not need a live Supabase project or any
+# repository secrets: PGlite migration/RLS suites + SQL hygiene, and Deno
+# tests/type-checks for the Edge Functions. The web lint/test/build job
+# already runs on PRs and pushes to main in .github/workflows/ci.yml and is
+# intentionally not duplicated here.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  sql-pglite-tests:
+    name: SQL migration/RLS PGlite tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: platform/supabase/tests/package-lock.json
+
+      - name: Install PGlite test dependencies
+        working-directory: platform/supabase/tests
+        run: npm ci
+
+      - name: SQL hygiene check
+        run: node platform/supabase/tests/check_sql_hygiene.mjs
+
+      - name: Run PGlite suites
+        run: node platform/supabase/tests/run_pglite_tests.mjs
+
+  edge-functions-deno:
+    name: Edge Functions Deno tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+
+      - name: Run Deno tests
+        # --allow-read: accountMediaPurge.test.ts reads the entrypoint
+        # sources to assert purge-before-delete ordering. Nothing else is
+        # permitted (no net/env/run), and no secrets are involved.
+        run: deno test --allow-read platform/supabase/functions/_shared/*.test.ts
+
+      - name: Type-check Edge Functions
+        run: |
+          deno check platform/supabase/functions/delete-my-account/index.ts
+          deno check platform/supabase/functions/admin-delete-user/index.ts
+          deno check platform/supabase/functions/notify-chat-message/index.ts
+          deno check platform/supabase/functions/notify-resident-event/index.ts
