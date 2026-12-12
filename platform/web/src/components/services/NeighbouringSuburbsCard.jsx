@@ -47,7 +47,7 @@ export default function NeighbouringSuburbsCard({ onChanged }) {
       <div>
         <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Neighbouring suburbs</h2>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          Linked watches can see listings from providers who opt in. Links work both ways and only reach direct neighbours.
+          Linked watches can see listings from providers who opt in. Both watches must link each other before anything is shared, and links only reach direct neighbours.
         </p>
       </div>
       {neighbours.length === 0 ? (
@@ -59,6 +59,11 @@ export default function NeighbouringSuburbsCard({ onChanged }) {
               <span className="text-gray-800 dark:text-gray-100">
                 {n.organization_name}
                 {n.suburb_name && n.suburb_name !== n.organization_name ? ` · ${n.suburb_name}` : ""}
+                {n.neighbour_enabled === false ? (
+                  <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
+                    Waiting for the other watch to link back — no listings shared yet.
+                  </span>
+                ) : null}
               </span>
               <button
                 type="button"
