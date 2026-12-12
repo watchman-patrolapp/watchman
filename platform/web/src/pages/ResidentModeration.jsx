@@ -10,12 +10,19 @@ import { formatWatchDateTime } from "../utils/watchTime";
 import { useScopedOrganization } from "../utils/organizationScope";
 import {
   areaBroadcastActionError,
-  authorBadgeLabel,
+  getMyAreaBroadcastQuota,
   hideAreaBroadcast,
   listAreaBroadcasts,
   listHiddenAreaBroadcasts,
+  moderatorBadgeLabel,
+  postAreaBroadcast,
   restoreAreaBroadcast,
 } from "../utils/areaBroadcasts";
+import { useModeratorScope } from "../hooks/useModeratorScope";
+import {
+  listPendingResidentsForModerator,
+  moderatorVerifyResident,
+} from "../utils/residentVerification";
 import {
   listCommunityReports,
   listHiddenCityHubPosts,
@@ -26,9 +33,10 @@ import {
 import { REPORT_REASONS } from "../components/community/ReportContentButton";
 
 const TABS = [
-  { key: "reports", label: "Reports" },
+  { key: "broadcast", label: "Broadcast" },
+  { key: "reports", label: "Queue" },
+  { key: "verifications", label: "Verifications" },
   { key: "hidden", label: "Hidden" },
-  { key: "notices", label: "Notices" },
 ];
 
 const REASON_LABELS = Object.fromEntries(REPORT_REASONS.map((r) => [r.value, r.label]));
@@ -51,8 +59,8 @@ const BTN =
 const BTN_PRIMARY =
   "rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-700 disabled:opacity-50";
 
-function BadgeChip({ badge }) {
-  const label = authorBadgeLabel(badge);
+function BadgeChip({ row }) {
+  const label = moderatorBadgeLabel(row);
   if (!label) return null;
   return (
     <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
@@ -67,6 +75,7 @@ export default function ResidentModeration() {
   const { has: hasCap } = useOrgCapabilities();
   const isStaff = canPostAreaBroadcast(user?.role, user?.platformRole);
   const isModerator = hasCap("resident_moderator");
+  const { suburbs: mySuburbs, hasScopeFor } = useModeratorScope();
   const back = homeBackNav(user?.role, user?.platformRole);
 
   const [tab, setTab] = useState("reports");
@@ -76,11 +85,23 @@ export default function ResidentModeration() {
   const [loading, setLoading] = useState(true);
   const [schemaHint, setSchemaHint] = useState("");
   const [pendingKey, setPendingKey] = useState(null);
+  const [headline, setHeadline] = useState("");
+  const [body, setBody] = useState("");
+  const [composeSuburbId, setComposeSuburbId] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [quota, setQuota] = useState(null);
+  const [pendingResidents, setPendingResidents] = useState([]);
 
   const canActOnNotice = useCallback(
-    (row) => isStaff || (isModerator && Boolean(row?.author_badge)),
-    [isStaff, isModerator]
+    (row) =>
+      isStaff ||
+      (isModerator && Boolean(row?.author_badge) && hasScopeFor(row?.suburb_id, row?.suburb_name)),
+    [isStaff, isModerator, hasScopeFor]
   );
+  const effectiveComposeSuburbId =
+    composeSuburbId || (mySuburbs.length === 1 ? mySuburbs[0].suburb_id : "");
+  const effectiveComposeSuburbName =
+    mySuburbs.find((s) => s.suburb_id === effectiveComposeSuburbId)?.suburb_name || "";
   const canRestoreHidden = useCallback(
     (row) => (row.hiddenKind === "city_hub_post" ? isStaff || isModerator : canActOnNotice(row)),
     [isStaff, isModerator, canActOnNotice]
@@ -115,7 +136,15 @@ export default function ResidentModeration() {
         setHidden(
           [...noticeRows, ...postRows].sort((a, b) => String(b.hidden_at || "").localeCompare(String(a.hidden_at || "")))
         );
+      } else if (tab === "verifications") {
+        const rows = await listPendingResidentsForModerator();
+        setSchemaHint("");
+        setPendingResidents(rows);
+        const q = await getMyAreaBroadcastQuota();
+        setQuota(q.data);
       } else {
+        const q = await getMyAreaBroadcastQuota();
+        setQuota(q.data);
         const { data, error } = await listAreaBroadcasts(30);
         if (error) {
           toast.error(areaBroadcastActionError(error, "Could not load notices."));
@@ -195,6 +224,51 @@ export default function ResidentModeration() {
     }
   };
 
+  const sendBroadcast = async () => {
+    if (pendingKey || !headline.trim() || !body.trim()) return;
+    setPendingKey("__compose__");
+    try {
+      const { error } = await postAreaBroadcast({
+        headline: headline.trim(),
+        body: body.trim(),
+        suburbId: effectiveComposeSuburbId || null,
+      });
+      if (error) throw error;
+      toast.success("Broadcast sent to your suburb.");
+      setHeadline("");
+      setBody("");
+      setConfirming(false);
+      await load();
+    } catch (err) {
+      toast.error(areaBroadcastActionError(err, "Could not send broadcast."));
+    } finally {
+      setPendingKey(null);
+    }
+  };
+
+  const verifyResident = async (row, action) => {
+    if (pendingKey) return;
+    setPendingKey(row.user_id);
+    try {
+      const { data, error } = await moderatorVerifyResident(row.user_id, action);
+      if (error) throw error;
+      toast.success(
+        data?.already_verified
+          ? "Already verified."
+          : action === "vouch"
+            ? data?.method === "vouch"
+              ? "Verified by vouches."
+              : "Vouch recorded — one more neighbour vouch verifies them."
+            : "Resident verified."
+      );
+      await load();
+    } catch (err) {
+      toast.error(moderationErrorMessage(err, "Could not update verification."));
+    } finally {
+      setPendingKey(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 dark:bg-gray-900 sm:p-6">
       <div className="mx-auto max-w-2xl space-y-4">
@@ -206,7 +280,27 @@ export default function ResidentModeration() {
           rightSlot={<ThemeToggle variant="toolbar" />}
         />
 
-        <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs dark:border-gray-700 dark:bg-gray-800">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-teal-700 dark:text-teal-300">Moderator</span>
+          {mySuburbs.length ? (
+            mySuburbs.map((s) => (
+              <span
+                key={s.suburb_id}
+                className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:bg-teal-900/40 dark:text-teal-200"
+              >
+                {s.suburb_name || "Your suburb"}
+              </span>
+            ))
+          ) : isStaff ? (
+            <span className="text-xs text-gray-500 dark:text-gray-400">All suburbs in this watch</span>
+          ) : (
+            <span className="text-xs text-amber-700 dark:text-amber-300">
+              No suburb assigned yet — ask your NW admin or committee.
+            </span>
+          )}
+        </div>
+
+        <div className="inline-flex flex-wrap rounded-lg border border-gray-200 bg-white p-0.5 text-xs dark:border-gray-700 dark:bg-gray-800">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -221,6 +315,139 @@ export default function ResidentModeration() {
 
         {schemaHint ? <p className="text-sm text-amber-800 dark:text-amber-200">{schemaHint}</p> : null}
         {loading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading.</p> : null}
+
+        {!loading && tab === "broadcast" ? (
+          <div className="space-y-4">
+            <section className={CARD} aria-label="Suburb broadcast">
+              <h2 className="mb-2 font-semibold text-gray-900 dark:text-white">Suburb broadcast</h2>
+              {mySuburbs.length > 1 ? (
+                <label className="mb-3 block text-xs font-medium text-gray-600 dark:text-gray-300">
+                  Send to suburb
+                  <select
+                    value={effectiveComposeSuburbId}
+                    onChange={(e) => setComposeSuburbId(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white"
+                  >
+                    <option value="">Choose your suburb…</option>
+                    {mySuburbs.map((s) => (
+                      <option key={s.suburb_id} value={s.suburb_id}>
+                        {s.suburb_name || "Suburb"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : effectiveComposeSuburbName ? (
+                <p className="mb-3 text-xs text-gray-600 dark:text-gray-300">
+                  Sending to{" "}
+                  <span className="rounded-full bg-teal-100 px-2 py-0.5 font-medium text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
+                    {effectiveComposeSuburbName}
+                  </span>
+                </p>
+              ) : null}
+              <label className="block text-sm font-medium text-gray-800 dark:text-gray-100">
+                Headline
+                <input
+                  type="text"
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value.slice(0, 120))}
+                  placeholder="Water shutdown Thursday"
+                  className="mt-1 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white"
+                />
+              </label>
+              <label className="mt-3 block text-sm font-medium text-gray-800 dark:text-gray-100">
+                Message
+                <textarea
+                  value={body}
+                  onChange={(e) => setBody(e.target.value.slice(0, 4000))}
+                  rows={5}
+                  placeholder="Paste the WhatsApp notice here…"
+                  className="mt-1 w-full resize-y rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!headline.trim() || !body.trim() || (isModerator && !isStaff && mySuburbs.length > 1 && !effectiveComposeSuburbId)}
+                onClick={() => setConfirming(true)}
+                className={`mt-3 ${BTN_PRIMARY}`}
+              >
+                Review broadcast
+              </button>
+              {!isStaff && quota != null ? (
+                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  {quota > 0
+                    ? `You can send ${quota} more notice${quota === 1 ? "" : "s"} in the next 24 hours.`
+                    : "You've used today's 3 notices."}
+                </p>
+              ) : null}
+            </section>
+
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200">Recent notices</h3>
+            {notices.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">No live notices.</p>
+            ) : (
+              notices.map((row) => (
+                <article key={row.id} className={CARD}>
+                  <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+                    {row.author_name}
+                    <BadgeChip row={row} /> - {formatWatchDateTime(row.created_at) || ""}
+                  </p>
+                  <p className="font-semibold text-gray-900 dark:text-white">{row.headline}</p>
+                  <p className="whitespace-pre-wrap">{row.body}</p>
+                  {canActOnNotice(row) || row.author_id === user?.id ? (
+                    <div className="mt-3">
+                      <button type="button" disabled={pendingKey === row.id} onClick={() => hide(row)} className={BTN}>
+                        Moderate · Hide
+                      </button>
+                    </div>
+                  ) : null}
+                </article>
+              ))
+            )}
+          </div>
+        ) : null}
+
+        {!loading && tab === "verifications" ? (
+          pendingResidents.length === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              No pending residents in your suburb(s).
+            </p>
+          ) : (
+            pendingResidents.map((row) => (
+              <article key={row.user_id} className={CARD}>
+                <p className="font-semibold text-gray-900 dark:text-white">
+                  {row.full_name || "Resident"}
+                  {row.suburb_name ? (
+                    <span className="ml-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-medium normal-case text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
+                      {row.suburb_name}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {row.street_label || ""}
+                  {row.vouch_count ? ` · ${row.vouch_count} vouch${row.vouch_count === 1 ? "" : "es"}` : ""}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={pendingKey === row.user_id}
+                    onClick={() => verifyResident(row, "verify")}
+                    className={BTN_PRIMARY}
+                  >
+                    Verify
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pendingKey === row.user_id || row.vouched_by_me}
+                    onClick={() => verifyResident(row, "vouch")}
+                    className={BTN}
+                  >
+                    {row.vouched_by_me ? "Vouched" : "Vouch"}
+                  </button>
+                </div>
+              </article>
+            ))
+          )
+        ) : null}
 
         {!loading && tab === "reports" ? (
           reports.length === 0 ? (
@@ -243,7 +470,7 @@ export default function ResidentModeration() {
                   {item.author_name ? (
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                       By {item.author_name}
-                      <BadgeChip badge={item.author_badge} />
+                      <BadgeChip row={item} />
                       {item.content_hidden_at ? " - already hidden" : ""}
                     </p>
                   ) : null}
@@ -306,7 +533,7 @@ export default function ResidentModeration() {
                     <>
                       {" - "}
                       {row.author_name}
-                      <BadgeChip badge={row.author_badge} />
+                      <BadgeChip row={row} />
                     </>
                   ) : null}
                   {` - hidden ${formatWatchDateTime(row.hidden_at) || ""}`}
@@ -332,28 +559,44 @@ export default function ResidentModeration() {
           )
         ) : null}
 
-        {!loading && tab === "notices" ? (
-          notices.length === 0 ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">No live notices.</p>
-          ) : (
-            notices.map((row) => (
-              <article key={row.id} className={CARD}>
-                <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                  {row.author_name}
-                  <BadgeChip badge={row.author_badge} /> - {formatWatchDateTime(row.created_at) || ""}
-                </p>
-                <p className="font-semibold text-gray-900 dark:text-white">{row.headline}</p>
-                <p className="whitespace-pre-wrap">{row.body}</p>
-                {canActOnNotice(row) || row.author_id === user?.id ? (
-                  <div className="mt-3">
-                    <button type="button" disabled={pendingKey === row.id} onClick={() => hide(row)} className={BTN}>
-                      Hide
-                    </button>
-                  </div>
-                ) : null}
-              </article>
-            ))
-          )
+        {confirming ? (
+          <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-4 sm:items-center" role="presentation">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="moderator-confirm-title"
+              className="w-full max-w-md space-y-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+            >
+              <h3 id="moderator-confirm-title" className="text-sm font-semibold text-gray-900 dark:text-white">
+                Send this broadcast?
+              </h3>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {effectiveComposeSuburbName
+                  ? `Only households in ${effectiveComposeSuburbName} are in scope for moderation.`
+                  : "Households in this watch will see this notice."}
+              </p>
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">{headline.trim()}</p>
+              <p className="whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-100">{body.trim()}</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={pendingKey === "__compose__"}
+                  onClick={() => setConfirming(false)}
+                  className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:underline dark:text-gray-300"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  disabled={pendingKey === "__compose__"}
+                  onClick={() => void sendBroadcast()}
+                  className="rounded-lg bg-teal-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+                >
+                  {pendingKey === "__compose__" ? "Sending…" : "Send broadcast"}
+                </button>
+              </div>
+            </div>
+          </div>
         ) : null}
       </div>
     </div>
