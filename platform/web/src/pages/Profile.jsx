@@ -43,6 +43,8 @@ import MyAreaSection from '../components/places/MyAreaSection';
 import { resolveAreaCoords } from '../utils/areaWeather';
 import { displayWatchAreaName } from '../config/neighborhoodRegions';
 import { parsePatrolTime } from '../utils/watchTime';
+import { avatarObjectPath } from '../utils/privateMediaPath';
+import AvatarImg from '../components/AvatarImg';
 
 function formatProfileDate(value) {
   const d = parsePatrolTime(value);
@@ -377,21 +379,17 @@ export default function Profile() {
         return;
       }
       try {
-        const fileName = `${user.id}-${Date.now()}.jpg`;
+        const objectPath = avatarObjectPath(user.id, `${Date.now()}.jpg`);
+        if (!objectPath) throw new Error('Invalid avatar path.');
 
         const { error: uploadError } = await supabase.storage
           .from('avatars')
-          .upload(fileName, blob, { contentType: 'image/jpeg', upsert: false });
+          .upload(objectPath, blob, { contentType: 'image/jpeg', upsert: false });
         if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('avatars')
-          .getPublicUrl(fileName);
-        const publicUrl = urlData.publicUrl;
 
         const { error: updateError } = await supabase
           .from('users')
-          .update({ avatar_url: publicUrl })
+          .update({ avatar_url: objectPath })
           .eq('id', user.id);
         if (updateError) throw updateError;
 
@@ -627,7 +625,7 @@ export default function Profile() {
         {/* Avatar section */}
         <div className="mb-6 flex flex-col items-center">
           {user?.avatarUrl ? (
-            <img src={user.avatarUrl} alt="Avatar" className="w-24 h-24 rounded-full object-cover mb-2" />
+            <AvatarImg stored={user.avatarUrl} alt="Avatar" className="w-24 h-24 rounded-full object-cover mb-2" />
           ) : (
             <div className="w-24 h-24 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center mb-2">
               <FaUser className="text-gray-600 dark:text-gray-400 text-3xl" />

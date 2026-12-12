@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, lazy, Suspense } from "react";
+import AvatarImg from '../components/AvatarImg';
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabase/client";
@@ -123,8 +124,8 @@ function PodiumAvatar({ name, avatarUrl, rank }) {
 
   if (avatarUrl) {
     return (
-      <img
-        src={avatarUrl}
+      <AvatarImg
+        stored={avatarUrl}
         alt=""
         className={`w-14 h-14 rounded-full object-cover mx-auto mb-2 ${ring}`}
       />
@@ -727,8 +728,8 @@ export default function Leaderboard() {
                               aria-label={`View ${entry.name}'s achievements`}
                             >
                               {avatarByUserId[entry.userId] ? (
-                                <img
-                                  src={avatarByUserId[entry.userId]}
+                                <AvatarImg
+                                  stored={avatarByUserId[entry.userId]}
                                   alt=""
                                   className="w-8 h-8 rounded-full object-cover"
                                 />

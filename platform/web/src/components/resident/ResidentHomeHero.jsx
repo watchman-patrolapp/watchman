@@ -1,4 +1,5 @@
 import { FaCheck, FaMapMarkerAlt, FaMoon, FaSun } from "react-icons/fa";
+import AvatarImg from '../AvatarImg';
 import ThemeToggle from "../ThemeToggle";
 import AppNotificationBell from "../layout/AppNotificationBell";
 import AreaWeatherChip from "../layout/AreaWeatherChip";
@@ -82,8 +83,8 @@ export default function ResidentHomeHero({
             aria-label="Open profile"
           >
             {avatarUrl ? (
-              <img
-                src={avatarUrl}
+              <AvatarImg
+                stored={avatarUrl}
                 alt=""
                 className="h-14 w-14 rounded-full object-cover shadow-md ring-2 ring-white/80"
               />

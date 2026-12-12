@@ -1,4 +1,5 @@
 import { FaCalendarAlt, FaCheck, FaMapMarkerAlt } from "react-icons/fa";
+import AvatarImg from '../AvatarImg';
 import { initialsFromName } from "../../utils/residentVerification";
 import { formatWatchDate } from "../../utils/watchTime";
 
@@ -58,8 +59,8 @@ export default function ResidentHouseholdCard({
       };
 
   const avatar = avatarUrl ? (
-    <img
-      src={avatarUrl}
+    <AvatarImg
+      stored={avatarUrl}
       alt=""
       className={`h-14 w-14 shrink-0 rounded-full object-cover ring-2 ${
         verified ? "ring-emerald-200 dark:ring-emerald-800" : "ring-amber-200 dark:ring-amber-800"

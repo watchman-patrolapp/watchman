@@ -1,6 +1,7 @@
 // src/chat/components/common/Avatar.jsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { getInitials } from '../../utils/formatters';
+import { useAvatarSrc } from '../../../utils/privateMedia';
 
 /** Chat variant: five-stop ring — teal → amber → emerald → orange → yellow. */
 const CHAT_RING =
@@ -16,6 +17,11 @@ export const Avatar = React.memo(function Avatar({
   variant = 'default',
 }) {
   const [hasError, setHasError] = useState(false);
+  const resolvedSrc = useAvatarSrc(avatarUrl);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [avatarUrl]);
 
   const handleError = useCallback(() => setHasError(true), []);
 
@@ -40,9 +46,9 @@ export const Avatar = React.memo(function Avatar({
     <div
       className={`relative inline-flex flex-shrink-0 items-center justify-center overflow-hidden rounded-full ${sizeClass}`}
     >
-      {avatarUrl && !hasError && (
+      {resolvedSrc && !hasError && (
         <img
-          src={avatarUrl}
+          src={resolvedSrc}
           alt={`${name}'s avatar`}
           className={`${sizeClass} block rounded-full object-cover ${imgBorderClass}`}
           onError={handleError}
@@ -51,7 +57,7 @@ export const Avatar = React.memo(function Avatar({
         />
       )}
 
-      {(hasError || !avatarUrl) && (
+      {(hasError || !resolvedSrc) && (
         <div
           className={`${sizeClass} flex items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-purple-600 font-bold text-white`}
         >

@@ -6,13 +6,17 @@ Status: **implemented** (November 2026). The incident, community and City Hub bu
 2. `20261106215000_private_media_store_paths.sql` (rewrite stored public URLs to object paths), then `20261107020000_private_media_keep_unparsed_entries.sql` (keeps entries the parser cannot convert instead of dropping them).
 3. `20261106220000_flip_incident_community_city_hub_buckets_private.sql` (sets `public = false`; refuses to run if the earlier steps are missing).
 
-`chat-media` (patrol chat images and voice notes) follows the same two-step pattern and is **pending rollout**:
+`chat-media` (patrol chat images and voice notes) follows the same two-step pattern and is **live/private** (both migrations applied 12 Dec 2026):
 
 1. `20261212160000_chat_media_private_rls.sql` adds org-scoped `storage.objects` policies (new uploads to `<org_id>/images/...` / `<org_id>/voice/...`; legacy `images/...` / `voice/...` objects stay readable through the referencing `chat_messages` row, so no object move is needed). The bucket stays public at this step.
 2. Deploy the web + Android clients that upload org-prefixed paths and sign chat-media URLs at display time (`platform/web/src/chat/services/storageService.js`, `platform/web/src/utils/privateMedia.js`).
 3. `20261212160500_flip_chat_media_bucket_private.sql` sets `public = false` and refuses to run if step 1 is missing.
 
-`avatars` is deliberately untouched: the Android home-screen widget fetches it natively and it will be handled separately.
+`avatars` follows the same two-step pattern and is **ready for rollout** (clients shipped in Android 1.0.13 / versionCode 15; migrations pending):
+
+1. `20261212170000_avatars_private_rls.sql` adds owner/org-scoped `storage.objects` policies (new uploads to `<user_id>/<file>`; legacy flat `<userId>-<timestamp>.<ext>` objects and objects referenced by `users.avatar_url` stay readable by the owner, global/platform staff, or same-org members, so no object move is needed). The bucket stays public at this step.
+2. Deploy the web client that uploads `<user_id>/<file>`, stores the bare object path in `users.avatar_url`, and signs avatar URLs at display time (`platform/web/src/utils/privateMedia.js`, `Profile.jsx`), the Android 1.0.13 widget that fetches avatars authenticated (`AvatarCache.kt` via `/storage/v1/object/authenticated/avatars/...` with the user's JWT), and the updated account-deletion purge (`accountMediaPurge.ts` handles both path shapes).
+3. `20261212170500_flip_avatars_bucket_private.sql` sets `public = false` and refuses to run if step 1 is missing.
 
 The rest of this file is the original analysis and call-site inventory. It is kept as a record of why the work was ordered this way and describes the state **before** the change. See [`PRIVATE_MEDIA_COPY_ON_SHARE.md`](PRIVATE_MEDIA_COPY_ON_SHARE.md) for how City Hub shares copy media.
 

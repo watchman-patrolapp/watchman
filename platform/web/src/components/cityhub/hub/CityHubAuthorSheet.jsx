@@ -1,4 +1,5 @@
 import { FaEnvelope, FaPhone, FaTimes } from "react-icons/fa";
+import AvatarImg from '../../AvatarImg';
 import { useAuth } from "../../../auth/useAuth";
 import ReportContentButton from "../../community/ReportContentButton";
 import BlockUserButton from "../../community/BlockUserButton";
@@ -30,8 +31,8 @@ export default function CityHubAuthorSheet({ profile, organizationName, onClose 
         <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-600">
           <div className="flex min-w-0 items-center gap-3">
             {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
+              <AvatarImg
+                stored={profile.avatar_url}
                 alt=""
                 className="h-12 w-12 rounded-full object-cover ring-2 ring-teal-200 dark:ring-teal-800"
               />

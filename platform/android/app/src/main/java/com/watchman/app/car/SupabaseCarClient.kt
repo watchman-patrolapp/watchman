@@ -65,6 +65,25 @@ class SupabaseCarClient(context: Context) {
         }
 
     /**
+     * The stored session (tokens refreshed when due), or null when signed out / on the
+     * main thread. Blocking: call only from a background thread. Used by the widget to
+     * fetch private-bucket avatar objects with the user's JWT against the Storage
+     * authenticated endpoint (Authorization + apikey headers) — see AvatarCache.
+     */
+    fun validSession(): CarSession? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        var session = CarSessionStore.read(appContext) ?: return null
+        if (!session.isPresent()) return null
+        if (CarLogic.needsTokenRefresh(session.expiresAt, nowSec())) {
+            return when (val refreshed = refresh(session.accessToken, force = false)) {
+                is CarResult.Ok -> refreshed.value
+                is CarResult.Fail -> null
+            }
+        }
+        return session
+    }
+
+    /**
      * Single-flight refresh. Re-reads the store first because the phone's WebView may have just
      * synced a newer token; only talks to the network when the stored token is still the one that
      * was rejected (force) or is still due (not force).

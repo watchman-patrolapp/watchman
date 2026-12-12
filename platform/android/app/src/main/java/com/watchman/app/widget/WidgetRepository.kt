@@ -111,7 +111,9 @@ object WidgetRepository {
                 }
             }
         }
-        val files = AvatarCache.sync(context, onlineIds, urls)
+        // Avatars live in the private bucket: fetch them with the user's JWT
+        // (authenticated Storage endpoint) via AvatarCache + the current session.
+        val files = AvatarCache.sync(context, onlineIds, urls, client.validSession())
 
         WidgetStateStore.update(context) {
             it.copy(
