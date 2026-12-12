@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaPlus } from "react-icons/fa";
 import ServiceListingCard from "./ServiceListingCard";
+import { useModeratorScope } from "../../hooks/useModeratorScope";
 import NeighbouringSuburbsCard from "./NeighbouringSuburbsCard";
 import { FALLBACK_SERVICE_CATEGORIES, SEARCH_EXAMPLES } from "../../data/serviceCategories";
 import {
@@ -31,6 +32,7 @@ export default function LocalServicesTab({ canAdd = false, canManageNeighbours =
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const gen = useRef(0);
+  const { hasScopeFor } = useModeratorScope();
 
   const includeNeighbours = useMemo(() => effectiveIncludeNeighbours(search, neighbours), [search, neighbours]);
 
@@ -162,7 +164,11 @@ export default function LocalServicesTab({ canAdd = false, canManageNeighbours =
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {rows.map((row) => (
-            <ServiceListingCard key={row.id} row={row} />
+            <ServiceListingCard
+              key={row.id}
+              row={row}
+              showModerate={hasScopeFor(row.suburb_id, row.suburb_name)}
+            />
           ))}
         </div>
       )}

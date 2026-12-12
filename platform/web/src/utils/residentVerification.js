@@ -103,6 +103,24 @@ export async function countPendingPatrollerRequests() {
   return Number(data) || 0;
 }
 
+/** Moderator-scoped verify/vouch (strict suburb scope server-side). action: 'verify' | 'vouch'. */
+export async function moderatorVerifyResident(residentUserId, action = "verify") {
+  const { data, error } = await supabase.rpc("moderator_verify_resident", {
+    p_resident_user_id: residentUserId,
+    p_action: action,
+  });
+  return { data, error };
+}
+
+export async function listPendingResidentsForModerator() {
+  const { data, error } = await supabase.rpc("list_pending_residents_for_moderator");
+  if (error) {
+    if (!isRpcNotFoundError(error)) console.warn("list_pending_residents_for_moderator:", error.message);
+    return [];
+  }
+  return data || [];
+}
+
 export async function vouchForResident(residentUserId) {
   const { data, error } = await supabase.rpc("vouch_for_resident", {
     p_resident_user_id: residentUserId,

@@ -232,7 +232,7 @@ export function canPostAreaBroadcast(role, platformRole, caps = []) {
 }
 
 /** Who may assign / revoke resident capabilities (server: can_manage_org_capabilities). */
-export const CAPABILITY_MANAGER_ROLES = ["admin", "technical_support", "nw_admin"];
+export const CAPABILITY_MANAGER_ROLES = ["admin", "technical_support", "nw_admin", "committee"];
 
 export function canManageCapabilities(role, platformRole) {
   if (canAccessPlatformConsole(platformRole)) return true;
