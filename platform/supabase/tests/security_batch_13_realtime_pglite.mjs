@@ -59,6 +59,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 -- Mock realtime: messages(topic, extension) + topic() + send() recorder.
 CREATE SCHEMA realtime;
 CREATE TABLE realtime.messages (topic text, extension text);
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
 CREATE TABLE realtime.sent_log (payload jsonb, endpoint text, topic text, private boolean);
 CREATE OR REPLACE FUNCTION realtime.topic() RETURNS text
 LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.topic', true), '') $$;
