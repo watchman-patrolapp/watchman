@@ -494,21 +494,9 @@ export default function IncidentModeration() {
         p_admin_id: user.id     // ✅ Match SQL parameter name
       });
 
-      // Fallback to direct update if RPC doesn't exist
-      if (rpcError?.message?.includes('function') || rpcError?.code === '42883') {
-        const { error: updateError } = await supabase
-          .from('incidents')
-          .update({ 
-            status: 'approved', 
-            approved_by: user.id, 
-            approved_at: new Date().toISOString()
-          })
-          .eq('id', id)
-          .eq('status', 'pending')
-          .select();
-
-        if (updateError) throw updateError;
-      } else if (rpcError) {
+      // Moderation goes through the RPC only: direct-table status updates are
+      // reserved to can_moderate_incidents() callers by trigger/RLS (Batch 7).
+      if (rpcError) {
         throw rpcError;
       }
 
@@ -567,20 +555,7 @@ export default function IncidentModeration() {
         p_rejection_reason: reason,
       });
 
-      if (rpcError?.message?.includes('function') || rpcError?.code === '42883') {
-        const { error: updateError } = await supabase
-          .from('incidents')
-          .update({
-            status: 'rejected',
-            rejected_by: user.id,
-            rejected_at: new Date().toISOString(),
-            rejection_reason: reason,
-          })
-          .eq('id', id)
-          .eq('status', 'pending')
-          .select();
-        if (updateError) throw updateError;
-      } else if (rpcError) {
+      if (rpcError) {
         throw rpcError;
       }
 
