@@ -3,13 +3,16 @@ import {
   buildAccountMediaPurgePlan,
   chunk,
   isChatMediaPath,
+  isOwnedStoragePath,
   isOwnAvatarName,
+  isStructurallyOwnedPath,
   objectPathFor,
   runAccountMediaPurge,
   splitCityHubPostMedia,
 } from './accountMediaPurge.ts';
 
 const U = '11111111-1111-1111-1111-111111111111';
+const OTHER = '22222222-2222-2222-2222-222222222222';
 const BASE = 'https://x.supabase.co/storage/v1/object';
 
 Deno.test('objectPathFor reads public and signed URLs and bare paths', () => {
@@ -45,6 +48,43 @@ Deno.test('general post media keeps incident-photo copies', () => {
   assertEquals(out.remove, ['p1/img_1.jpg', 'p1/pdf_1.pdf', 'p1/pdf_2.pdf']);
   assertEquals(out.keepPhotos, ['p1/copy_2.jpg']);
   assertEquals(out.keepDocuments, []);
+});
+
+Deno.test('ownership: path shape alone never proves a foreign object is ownable (F02/F67)', () => {
+  // Chat uploads have no user prefix (storageService.js): shape matches either way,
+  // so a known foreign storage.objects owner must veto.
+  assertEquals(isStructurallyOwnedPath('chat-media', 'images/img-1.jpg', U), true);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U, owner: OTHER }), false);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U, owner: U }), true);
+  // Unknown owner (legacy object) falls back to the path shape.
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U, owner: null }), true);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: 'images/img-1.jpg', userId: U }), true);
+  // A foreign user-id prefix is never this user's chat media.
+  assertEquals(isStructurallyOwnedPath('chat-media', `${OTHER}/images/img-1.jpg`, U), false);
+  assertEquals(isStructurallyOwnedPath('chat-media', `${U}/images/img-1.jpg`, U), true);
+  assertEquals(isOwnedStoragePath({ bucket: 'chat-media', path: `${OTHER}/img.jpg`, userId: U, owner: U }), false);
+  // City Hub: only the deleting user's own post folder, and still owner-vetoed.
+  assertEquals(isStructurallyOwnedPath('city-hub-photos', 'p1/a.jpg', U, 'p1'), true);
+  assertEquals(isStructurallyOwnedPath('city-hub-photos', 'p2/a.jpg', U, 'p1'), false);
+  assertEquals(isOwnedStoragePath({ bucket: 'city-hub-photos', path: 'p1/a.jpg', userId: U, scopeId: 'p1', owner: OTHER }), false);
+  // Traversal never resolves to a deletable path at all.
+  assertEquals(objectPathFor(`${BASE}/public/chat-media/images/../../${OTHER}/x.jpg`, 'chat-media'), null);
+  assertEquals(objectPathFor(`${BASE}/public/chat-media/%2e%2e/${OTHER}/x.jpg`, 'chat-media'), null);
+  assertEquals(objectPathFor('../other-user/x.jpg', 'city-hub-photos', true), null);
+  assertEquals(objectPathFor('p1/../../p2/x.jpg', 'city-hub-photos', true), null);
+});
+
+Deno.test('general post media keeps entries the deleting user does not own', () => {
+  const post = {
+    id: 'p1',
+    photo_urls: ['p1/own.jpg', 'p2/victim.jpg', 'p1/planted.jpg'],
+    document_attachments: [{ url: 'p1/own.pdf', name: 'own.pdf' }, 'p1/planted.pdf'],
+  };
+  const owned = new Set(['p1/own.jpg', 'p1/own.pdf']);
+  const out = splitCityHubPostMedia(post, new Set(), (path) => owned.has(path));
+  assertEquals(out.remove, ['p1/own.jpg', 'p1/own.pdf']);
+  assertEquals(out.keepPhotos, ['p2/victim.jpg', 'p1/planted.jpg']);
+  assertEquals(out.keepDocuments, ['p1/planted.pdf']);
 });
 
 Deno.test('chunk splits into batches', () => {
@@ -154,6 +194,57 @@ Deno.test('a broken client during planning yields an empty plan, not an error', 
   assertEquals(plan.objects, {});
   const res = await runAccountMediaPurge(broken, { userId: U, objects: { avatars: ['a'] }, cityHubPosts: [] }, 'test');
   assertEquals(res.failed, ['avatars/a']);
+});
+
+Deno.test('planted foreign-owned chat/City Hub media is skipped, own media still purged (F02/F67)', async () => {
+  const admin = fakeAdmin(
+    {
+      users: [{ id: U, avatar_url: `${BASE}/public/avatars/${U}-2.jpg` }],
+      chat_messages: [
+        { id: 'm1', sender_id: U, media_url: `${BASE}/public/chat-media/images/own.jpg` },
+        { id: 'm2', sender_id: U, media_url: `${BASE}/public/chat-media/images/legacy.jpg` },
+        // Planted in the deleting user's own message, but owned by someone else:
+        { id: 'm3', sender_id: U, media_url: `${BASE}/public/chat-media/images/victim.jpg` },
+        { id: 'm4', sender_id: U, media_url: `${BASE}/public/chat-media/${OTHER}/images/foreign.jpg` },
+        { id: 'm5', sender_id: U, media_url: `${BASE}/public/chat-media/images/../../${OTHER}/x.jpg` },
+      ],
+      city_hub_posts: [{
+        id: 'p1', created_by_user_id: U, type: 'general',
+        photo_urls: ['p1/own.jpg', 'p1/planted.jpg', 'p2/victim.jpg'],
+        document_attachments: [{ url: 'p1/own.pdf', name: 'own.pdf' }, 'p1/planted.pdf'],
+      }],
+      city_hub_media_copies: [],
+      local_service_listings: [],
+      'storage.objects': [
+        { bucket_id: 'chat-media', name: 'images/own.jpg', owner_id: U },
+        { bucket_id: 'chat-media', name: 'images/victim.jpg', owner_id: OTHER },
+        { bucket_id: 'chat-media', name: `${OTHER}/images/foreign.jpg`, owner: OTHER },
+        { bucket_id: 'city-hub-photos', name: 'p1/own.jpg', owner_id: U },
+        { bucket_id: 'city-hub-photos', name: 'p1/planted.jpg', owner_id: OTHER },
+        { bucket_id: 'city-hub-photos', name: 'p2/victim.jpg', owner_id: OTHER },
+        { bucket_id: 'city-hub-photos', name: 'p1/own.pdf', owner_id: U },
+        { bucket_id: 'city-hub-photos', name: 'p1/planted.pdf', owner_id: OTHER },
+        { bucket_id: 'city-hub-photos', name: 'p1/stray-own.jpg', owner_id: U },
+        { bucket_id: 'city-hub-photos', name: 'p1/stray-foreign.jpg', owner_id: OTHER },
+        { bucket_id: 'avatars', name: `${U}-2.jpg`, owner_id: U },
+      ],
+    },
+    {
+      avatars: [`${U}-2.jpg`, `${OTHER}-1.jpg`],
+      'city-hub-photos': ['p1/own.jpg', 'p1/planted.jpg', 'p1/stray-own.jpg', 'p1/stray-foreign.jpg', 'p2/victim.jpg'],
+    }
+  );
+  const plan = await buildAccountMediaPurgePlan(admin, U, 'test');
+  await runAccountMediaPurge(admin, plan, 'test');
+  // Own-owned and unknown-owner legacy chat media are purged; foreign-owned are not.
+  assertEquals(admin.removed['chat-media']?.sort(), ['images/legacy.jpg', 'images/own.jpg']);
+  assertEquals(admin.removed['avatars']?.sort(), [`${U}-2.jpg`]);
+  assertEquals(admin.removed['city-hub-photos']?.sort(), ['p1/own.jpg', 'p1/own.pdf', 'p1/stray-own.jpg']);
+  // Foreign City Hub references stay on the post instead of being deleted/cleared.
+  assertEquals(admin.updates[0].values, {
+    photo_urls: ['p1/planted.jpg', 'p2/victim.jpg'],
+    document_attachments: ['p1/planted.pdf'],
+  });
 });
 
 Deno.test('account deletion purges media before deleting referenced rows', async () => {
