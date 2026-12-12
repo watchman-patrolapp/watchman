@@ -79,6 +79,13 @@ export default function ResidentCapabilityList({ reloadKey = 0, onChanged }) {
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   {[row.title, row.street_label].filter(Boolean).join(" - ")}
                 </p>
+                {(row.suburb_names || []).length ? (
+                  <p className="text-xs text-teal-700 dark:text-teal-300">
+                    {(row.suburb_names || []).join(" · ")}
+                  </p>
+                ) : row.capability === "resident_moderator" ? (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">No suburb assigned — no moderator scope</p>
+                ) : null}
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Assigned {formatWatchDate(row.granted_at) || "-"}
                   {row.granted_by_name ? ` by ${row.granted_by_name}` : ""}

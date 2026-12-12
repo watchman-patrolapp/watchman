@@ -8,7 +8,9 @@ import ReportContentButton from "../../components/community/ReportContentButton"
 import ReviewForm from "../../components/services/ReviewForm";
 import ReviewList from "../../components/services/ReviewList";
 import StarRating from "../../components/services/StarRating";
-import { getServiceListing, listListingReviews, listMyOrgNeighbours } from "../../utils/localServicesApi";
+import { getServiceListing, listListingReviews, listMyOrgNeighbours, setServiceListingStatus } from "../../utils/localServicesApi";
+import { useModeratorScope } from "../../hooks/useModeratorScope";
+import toast from "../../utils/notify";
 import { canPostAreaBroadcast } from "../../auth/roleMatrix";
 import { useOrgCapabilities } from "../../hooks/useOrgCapabilities";
 import {
@@ -34,6 +36,8 @@ export default function ServiceListingDetail() {
   const [reviews, setReviews] = useState([]);
   const [reviewError, setReviewError] = useState("");
   const { has: hasCap } = useOrgCapabilities();
+  const { hasScopeFor } = useModeratorScope();
+  const [modBusy, setModBusy] = useState(false);
 
   const loadReviews = useCallback(async () => {
     try {
@@ -87,7 +91,9 @@ export default function ServiceListingDetail() {
   const homeOrgId = user?.activeOrganizationId ?? user?.organizationId ?? null;
   const isOwnOrgListing = Boolean(row) && Boolean(homeOrgId) && row.organization_id === homeOrgId;
   const canModerate =
-    isOwnOrgListing && (canPostAreaBroadcast(user?.role, user?.platformRole) || hasCap("resident_moderator"));
+    isOwnOrgListing &&
+    (canPostAreaBroadcast(user?.role, user?.platformRole) || hasCap("resident_moderator")) &&
+    hasScopeFor(row?.suburb_id, suburb || row?.suburb_name);
   const viewerState = reviewViewerState({ isVerified: Boolean(user?.isVerifiedResident), isOwner });
   const myReview = reviews.find((r) => r.is_mine);
 
@@ -130,6 +136,54 @@ export default function ServiceListingDetail() {
                 <span className="text-xs text-teal-700 dark:text-teal-300">{row.vouch_count} vouch{row.vouch_count === 1 ? "" : "es"}</span>
               ) : null}
             </div>
+            {canModerate && !isOwner ? (
+              <div className="flex flex-wrap gap-2" aria-label="Moderate this listing">
+                {row.status === "pending" || row.status === "hidden" ? (
+                  <button
+                    type="button"
+                    disabled={modBusy}
+                    onClick={async () => {
+                      setModBusy(true);
+                      try {
+                        await setServiceListingStatus(row.id, "published");
+                        toast.success("Listing restored.");
+                        await reloadListing();
+                      } catch (err) {
+                        toast.error(friendlyServiceError(err));
+                      } finally {
+                        setModBusy(false);
+                      }
+                    }}
+                    className="rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-50 dark:text-teal-300"
+                  >
+                    Moderate · Restore
+                  </button>
+                ) : null}
+                {row.status === "published" || row.status === "pending" ? (
+                  <button
+                    type="button"
+                    disabled={modBusy}
+                    onClick={async () => {
+                      const reason = window.prompt("Reason for hiding this listing (shown to the owner):", "");
+                      if (!reason?.trim()) return;
+                      setModBusy(true);
+                      try {
+                        await setServiceListingStatus(row.id, "hidden", reason.trim());
+                        toast.success("Listing hidden.");
+                        await reloadListing();
+                      } catch (err) {
+                        toast.error(friendlyServiceError(err));
+                      } finally {
+                        setModBusy(false);
+                      }
+                    }}
+                    className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200"
+                  >
+                    Moderate · Hide
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {isOwner ? (
               <Link to={`/resident/services/${row.id}/edit`} className="text-sm font-semibold text-teal-700 hover:underline dark:text-teal-300">
                 Edit this listing

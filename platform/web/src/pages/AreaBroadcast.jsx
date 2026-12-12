@@ -7,10 +7,10 @@ import PageHeader from "../components/layout/PageHeader";
 import ThemeToggle from "../components/ThemeToggle";
 import ReportContentButton from "../components/community/ReportContentButton";
 import { useOrgCapabilities } from "../hooks/useOrgCapabilities";
+import { useModeratorScope } from "../hooks/useModeratorScope";
 import { isRpcNotFoundError } from "../utils/isRpcNotFound";
 import {
   areaBroadcastActionError,
-  authorBadgeLabel,
   editAreaBroadcast,
   formatClockTime,
   formatNoticeRemaining,
@@ -21,6 +21,7 @@ import {
   isPinnedAreaBroadcast,
   listAreaBroadcasts,
   listHiddenAreaBroadcasts,
+  moderatorBadgeLabel,
   noticeActivityUntil,
   noticePinnedUntil,
   notifyResidentEvent,
@@ -38,6 +39,10 @@ export default function AreaBroadcast() {
   const isStaff = canPostAreaBroadcast(user?.role, user?.platformRole);
   const allowed = canPostAreaBroadcast(user?.role, user?.platformRole, capabilities);
   const isModerator = hasCap("resident_moderator");
+  const { suburbs: mySuburbs, hasScopeFor } = useModeratorScope();
+  const [composeSuburbId, setComposeSuburbId] = useState("");
+  const effectiveComposeSuburbId =
+    composeSuburbId || (mySuburbs.length === 1 ? mySuburbs[0].suburb_id : "");
   const canSeeHidden = isStaff || isModerator;
   const [quota, setQuota] = useState(null);
   const [headline, setHeadline] = useState("");
@@ -116,7 +121,7 @@ export default function AreaBroadcast() {
     if (!allowed || busy) return;
     setBusy(true);
     try {
-      const { data, error } = await postAreaBroadcast({ headline, body });
+      const { data, error } = await postAreaBroadcast({ headline, body, suburbId: effectiveComposeSuburbId || null });
       if (error) throw error;
       toast.success("Notice sent to this neighbourhood.");
       setHeadline("");
@@ -216,6 +221,27 @@ export default function AreaBroadcast() {
             onSubmit={submit}
             className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-5"
           >
+            {isModerator && !isStaff && mySuburbs.length > 1 ? (
+              <label className="mb-4 block text-sm font-semibold text-gray-900 dark:text-white">
+                Suburb
+                <select
+                  value={effectiveComposeSuburbId}
+                  onChange={(e) => setComposeSuburbId(e.target.value)}
+                  className="mt-2 w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-white"
+                >
+                  <option value="">Choose your suburb…</option>
+                  {mySuburbs.map((s) => (
+                    <option key={s.suburb_id} value={s.suburb_id}>
+                      {s.suburb_name || "Suburb"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : isModerator && !isStaff && mySuburbs.length === 1 ? (
+              <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">
+                Moderator · {mySuburbs[0].suburb_name}
+              </p>
+            ) : null}
             <label className="block text-sm font-semibold text-gray-900 dark:text-white" htmlFor="area-broadcast-headline">
               Headline
               <input
@@ -321,8 +347,10 @@ export default function AreaBroadcast() {
           ) : (
             visibleRows.map((row) => {
               const mine = Boolean(user?.id) && row.author_id === user.id;
-              const canModerate = isStaff || (isModerator && Boolean(row.author_badge));
-              const badgeLabel = authorBadgeLabel(row.author_badge);
+              const canModerate =
+                isStaff ||
+                (isModerator && Boolean(row.author_badge) && hasScopeFor(row.suburb_id, row.suburb_name));
+              const badgeLabel = moderatorBadgeLabel(row);
               const editing = editingId === row.id;
               return (
                 <article
@@ -416,7 +444,7 @@ export default function AreaBroadcast() {
                               disabled={pendingId === row.id}
                               className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                             >
-                              Hide
+                              Moderate · Hide
                             </button>
                           ) : null}
                           {!showHidden && mine ? (

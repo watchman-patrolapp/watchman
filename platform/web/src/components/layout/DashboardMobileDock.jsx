@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/useAuth';
 import { canAccessAdminPanel } from '../../auth/staffRoles';
 import { canAccessPatrolSchedule, homePathForRole, isHouseholdModeRole, isResidentAppRole } from '../../auth/roleMatrix';
 import { OpsChatUnreadSplit } from '../../chat/components/OpsChatUnreadSplit';
+import { useModeratorScope } from '../../hooks/useModeratorScope';
 
 /**
  * Mobile-first quick nav (bento / shell pattern). Hidden on md+ where dashboard tiles suffice.
@@ -28,6 +29,10 @@ export default function DashboardMobileDock({
   const residentNav = isResidentAppRole(user?.role);
   const householdMode = isHouseholdModeRole(user?.role);
   const onHouseholdPath = pathname.startsWith('/resident');
+  const { showModerateTab } = useModeratorScope();
+  const moderateItem = showModerateTab
+    ? { path: '/resident/moderate', label: 'Moderate', icon: FaShieldAlt, onClick: () => navigate('/resident/moderate'), active: pathname.startsWith('/resident/moderate') }
+    : null;
 
   const goChat = () => {
     if (typeof onChatNavigate === 'function') onChatNavigate();
@@ -56,6 +61,7 @@ export default function DashboardMobileDock({
     { path: homePath, label: 'Home', icon: FaHome, onClick: () => navigate(homePath), active: pathname === homePath },
     { path: '/resident/activity', label: 'Reports', icon: FaListUl, onClick: () => navigate('/resident/activity'), active: pathname.startsWith('/resident/activity') },
     { path: '/resident/neighbours', label: 'Neighbours', icon: FaUserFriends, onClick: () => navigate('/resident/neighbours'), active: pathname.startsWith('/resident/neighbours') || pathname.startsWith('/resident/sector') },
+    ...(moderateItem ? [moderateItem] : []),
     { path: '/resident/sos', label: 'SOS', icon: FaBell, onClick: () => navigate('/resident/sos'), active: pathname === '/resident/sos', danger: true },
     chatItem,
     { path: '/resident/contacts', label: 'Contacts', icon: FaPhone, onClick: () => navigate('/resident/contacts'), active: pathname.startsWith('/resident/contacts') },
@@ -69,6 +75,7 @@ export default function DashboardMobileDock({
       { path: homePath, label: 'Patrol', icon: FaShieldAlt, onClick: () => navigate(homePath), active: false },
       { path: '/resident', label: 'Home', icon: FaHome, onClick: () => navigate('/resident'), active: pathname === '/resident' },
       { path: '/resident/neighbours', label: 'Neighbours', icon: FaUserFriends, onClick: () => navigate('/resident/neighbours'), active: pathname.startsWith('/resident/neighbours') || pathname.startsWith('/resident/sector') },
+      ...(moderateItem ? [moderateItem] : []),
       { path: '/resident/sos', label: 'SOS', icon: FaBell, onClick: () => navigate('/resident/sos'), active: pathname === '/resident/sos', danger: true },
       chatItem,
     ];
@@ -84,6 +91,7 @@ export default function DashboardMobileDock({
         active: pathname.startsWith('/admin'),
         badge: adminDockBadge,
       },
+      ...(moderateItem ? [moderateItem] : []),
       chatItem,
       { path: '/incident/new', label: 'Report', icon: FaPlusCircle, onClick: () => navigate('/incident/new'), active: pathname === '/incident/new' },
       { path: '/incidents', label: 'Incident', icon: FaClipboardCheck, onClick: () => navigate('/incidents'), active: pathname.startsWith('/incidents') && !pathname.includes('/new') },
@@ -96,6 +104,7 @@ export default function DashboardMobileDock({
         ? [{ path: '/schedule', label: 'Schedule', icon: FaCalendarAlt, onClick: () => navigate('/schedule'), active: pathname === '/schedule' },
            { path: '/equipment', label: 'Gear', icon: FaToolbox, onClick: () => navigate('/equipment'), active: pathname.startsWith('/equipment') }]
         : []),
+      ...(moderateItem ? [moderateItem] : []),
       chatItem,
       { path: '/incident/new', label: 'Report', icon: FaPlusCircle, onClick: () => navigate('/incident/new'), active: pathname === '/incident/new' },
       { path: '/incidents', label: 'Incident', icon: FaListUl, onClick: () => navigate('/incidents'), active: pathname.startsWith('/incidents') && !pathname.includes('/new') },

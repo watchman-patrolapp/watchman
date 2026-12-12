@@ -109,13 +109,29 @@ export async function listAreaBroadcasts(limit = 20) {
   return { data: data || [], error };
 }
 
-export async function postAreaBroadcast({ headline, body }) {
-  const { data, error } = await supabase.rpc("post_area_broadcast", {
+export async function postAreaBroadcast({ headline, body, suburbId = null }) {
+  let result = await supabase.rpc("post_area_broadcast", {
     p_headline: headline,
     p_body: body,
+    ...(suburbId ? { p_suburb_id: suburbId } : { p_suburb_id: null }),
   });
+  // Pre-migration fallback: the 3-arg RPC does not exist yet, retry the 2-arg form.
+  if (result.error && isRpcNotFoundError(result.error)) {
+    result = await supabase.rpc("post_area_broadcast", {
+      p_headline: headline,
+      p_body: body,
+    });
+  }
+  const { data, error } = result;
   if (!error) void refreshWidgets();
   return { data, error };
+}
+
+/** "Moderator · <Suburb>" badge text for a broadcast / queue row. */
+export function moderatorBadgeLabel(row) {
+  if (row?.author_badge !== "moderator") return authorBadgeLabel(row?.author_badge);
+  const suburb = String(row?.suburb_name || "").trim();
+  return suburb ? `Moderator · ${suburb}` : "Moderator";
 }
 
 export async function hideAreaBroadcast(id, reason) {

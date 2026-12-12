@@ -4,7 +4,7 @@ import ServiceContactButtons from "./ServiceContactButtons";
 import { COMMUNITY_MEDIA_BUCKET } from "../../utils/communityMedia";
 import { firstNameOnly, neighbourBadge } from "../../utils/localServices";
 
-export default function ServiceListingCard({ row, detailBase = "/resident/services" }) {
+export default function ServiceListingCard({ row, detailBase = "/resident/services", showModerate = false }) {
   const badge = neighbourBadge(row);
   return (
     <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
@@ -29,6 +29,14 @@ export default function ServiceListingCard({ row, detailBase = "/resident/servic
               <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
                 {badge}
               </span>
+            ) : null}
+            {showModerate ? (
+              <Link
+                to={`/resident/services/${row.id}`}
+                className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-900/40 dark:text-teal-200"
+              >
+                Moderate
+              </Link>
             ) : null}
             {row.is_featured ? (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Featured</span>
