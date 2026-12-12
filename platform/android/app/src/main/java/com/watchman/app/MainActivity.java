@@ -56,6 +56,12 @@ public class MainActivity extends BridgeActivity {
         String path = WidgetLinks.parse(getString(R.string.custom_url_scheme), intent.getData());
         if (path == null) return;
         intent.setData(null);
+        // Only our own explicit widget PendingIntents may hand a route to the WebView.
+        // WidgetIntents.link always targets MainActivity by component; an implicit
+        // VIEW from a browser or another app carries no (or a different) component
+        // and is dropped, so an external link can never start/end a patrol.
+        android.content.ComponentName component = intent.getComponent();
+        if (component == null || !MainActivity.class.getName().equals(component.getClassName())) return;
         if ("sos".equals(path)) {
             startActivity(new Intent(this, SosHoldActivity.class));
         } else {
