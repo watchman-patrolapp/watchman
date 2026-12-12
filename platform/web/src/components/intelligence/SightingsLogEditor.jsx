@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import AvatarImg from '../AvatarImg';
 import { Link } from 'react-router-dom';
 import { FaPlus, FaSearch, FaTimes, FaUser } from 'react-icons/fa';
 import { useAuth } from '../../auth/useAuth';
@@ -41,7 +42,7 @@ function SeenByChip({ entry, viewerId, viewerRole }) {
     <span className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 py-1 pl-1 pr-3 text-xs font-medium text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-100">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-200 text-[10px] font-bold text-teal-900 dark:bg-teal-800 dark:text-teal-100">
         {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+          <AvatarImg stored={avatarUrl} alt="" className="h-full w-full object-cover" />
         ) : (
           initials(label)
         )}
@@ -425,8 +426,8 @@ export default function SightingsLogEditor({
                               >
                                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xs font-bold text-gray-700 ring-1 ring-gray-200 dark:bg-gray-700 dark:text-gray-100 dark:ring-gray-600">
                                   {m.avatar_url ? (
-                                    <img
-                                      src={m.avatar_url}
+                                    <AvatarImg
+                                      stored={m.avatar_url}
                                       alt=""
                                       className="h-full w-full object-cover"
                                     />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import AvatarImg from '../AvatarImg';
 import { useQuery } from "@tanstack/react-query";
 import { FaTimes, FaTrophy, FaFire, FaClock } from "react-icons/fa";
 import { supabase } from "../../supabase/client";
@@ -194,7 +195,7 @@ export default function VolunteerProfileSheet({
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 px-5 py-4">
           <div className="flex items-center gap-3 min-w-0">
             {avatarUrl ? (
-              <img src={avatarUrl} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
+              <AvatarImg stored={avatarUrl} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
             ) : (
               <div className="w-12 h-12 rounded-full bg-gradient-to-br from-teal-500 to-teal-700 text-white flex items-center justify-center font-bold shrink-0">
                 {initialsFromName(volunteer.name, "?")}

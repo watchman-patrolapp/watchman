@@ -4,6 +4,8 @@ import { FaTimes, FaExpand, FaCompress, FaChevronLeft, FaChevronRight } from 're
 import useDialogA11y from '../../hooks/useDialogA11y';
 import { getInitials } from '../../chat/utils/formatters';
 import { useCriminalPhotoSrcList } from '../../utils/criminalPhotos';
+import { useSignedMediaSrcList } from '../../utils/privateMedia';
+import { AVATARS_BUCKET, isAvatarRef } from '../../utils/privateMediaPath';
 
 /**
  * Full-screen overlay (default compact height, toggle full) centered on screen.
@@ -30,7 +32,12 @@ export default function PatrollerPhotoPreview({
     return [];
   }, [imageUrl, imageUrls]);
 
-  const displayUrls = useCriminalPhotoSrcList(urls);
+  const criminalUrls = useCriminalPhotoSrcList(urls);
+  const avatarUrls = useSignedMediaSrcList(
+    urls.map((u) => (isAvatarRef(u) ? u : null)),
+    AVATARS_BUCKET,
+  );
+  const displayUrls = urls.map((u, i) => (isAvatarRef(u) ? avatarUrls[i] : criminalUrls[i]));
   const hasGallery = urls.length > 1;
   const sourceUrl = urls[slideIndex];
   const currentUrl = displayUrls[slideIndex];

@@ -2,7 +2,8 @@
  * Account deletion: permanently remove a member's PERSONAL media from Storage.
  *
  * Deleted (personal):
- *   avatars          objects named "<userId>-<timestamp>.jpg" (profile photos)
+ *   avatars          legacy "<userId>-<timestamp>.jpg" objects and new
+ *                    "<userId>/<file>" objects (profile photos)
  *   chat-media       images/voice notes referenced by chat_messages they sent
  *   city-hub-photos  photos and PDFs on their own City Hub posts of type "general"
  *   community-media  photos on their own local service listings ({org}/services/{listing}/...)
@@ -97,9 +98,19 @@ export function objectPathFor(stored: unknown, bucket: string, allowBare = false
   return cleanPath(noQuery);
 }
 
-/** Avatar objects are "<userId>-<timestamp>.<ext>" at the bucket root. */
+/** Legacy avatar objects are "<userId>-<timestamp>.<ext>" at the bucket root. */
 export function isOwnAvatarName(name: unknown, userId: string): boolean {
   return typeof name === 'string' && !!userId && name.startsWith(`${userId}-`) && !name.includes('/');
+}
+
+/** New-format avatar objects live at "<userId>/<file>" (see avatars RLS). */
+export function isOwnAvatarPath(name: unknown, userId: string): boolean {
+  if (typeof name !== 'string' || !userId) return false;
+  if (isOwnAvatarName(name, userId)) return true;
+  const prefix = `${userId}/`;
+  if (!name.startsWith(prefix)) return false;
+  const rest = name.slice(prefix.length);
+  return rest.length > 0 && !rest.includes('..') && !rest.includes('\\');
 }
 
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -122,7 +133,8 @@ function isOrgPrefixedChatMediaPath(bucket: string, path: string | null): boolea
  *    the storage owner check), or a "<userId>/..." prefix. Any other
  *    "<uuid>/<kind>/..." or non-chat shape is foreign.
  *  - city-hub-photos: "<postId>/..." for the deleting user's own post.
- *  - avatars: "<userId>-<timestamp>.<ext>" at the bucket root.
+ *  - avatars: "<userId>-<timestamp>.<ext>" at the bucket root, or the new
+ *    "<userId>/<file>" prefix.
  *  - community-media: "<orgId>/services/<own listingId>/...".
  * Anything with a traversal segment was already rejected by cleanPath.
  */
@@ -142,7 +154,7 @@ export function isStructurallyOwnedPath(
   if (bucket === CITY_HUB_BUCKET) {
     return !!scopeId && firstSegment === scopeId && path.length > scopeId.length + 1;
   }
-  if (bucket === AVATARS_BUCKET) return isOwnAvatarName(path, userId);
+  if (bucket === AVATARS_BUCKET) return isOwnAvatarPath(path, userId);
   if (bucket === COMMUNITY_MEDIA_BUCKET) {
     return !!scopeId && path.startsWith(`${scopeId}/`) && path.length > scopeId.length + 1;
   }
@@ -324,12 +336,19 @@ export async function buildAccountMediaPurgePlan(
 
   await step('avatars', log, async () => {
     const candidates: string[] = [];
+    // Legacy flat "<userId>-<timestamp>.<ext>" objects at the bucket root.
     for (const name of await listFolder(admin, AVATARS_BUCKET, '', userId)) {
       if (isOwnAvatarName(name, userId)) candidates.push(name);
     }
+    // New-format "<userId>/<file>" objects under the user's own prefix folder.
+    for (const name of await listFolder(admin, AVATARS_BUCKET, userId)) {
+      const path = `${userId}/${name}`;
+      if (isOwnAvatarPath(path, userId) && !candidates.includes(path)) candidates.push(path);
+    }
     const { data } = await admin.from('users').select('avatar_url').eq('id', userId).maybeSingle();
-    const path = objectPathFor(data?.avatar_url, AVATARS_BUCKET);
-    if (path && isOwnAvatarName(path, userId) && !candidates.includes(path)) candidates.push(path);
+    // avatar_url may be a legacy full public URL or the new bare object path.
+    const path = objectPathFor(data?.avatar_url, AVATARS_BUCKET, true);
+    if (path && isOwnAvatarPath(path, userId) && !candidates.includes(path)) candidates.push(path);
     // A planted avatar_url naming somebody else's avatar is vetoed by its known owner.
     for (const owned of await filterOwnedPaths(admin, AVATARS_BUCKET, userId, candidates.map((p) => ({ path: p })), log)) {
       addPath(plan, AVATARS_BUCKET, owned);

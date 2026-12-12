@@ -427,10 +427,15 @@ export default function PrivacyPolicy() {
           </p>
           <p className={bodyClass}>
             Some files are stored in private buckets and shown with short-lived signed links
-            (incident photos, community media, city-hub photos, and criminal-intelligence photos).
-            Other files, including avatars, chat images and voice notes, emergency-directory logos,
-            and security-company branding, are still used with public URL patterns in the app. Anyone
-            who has those URLs may be able to open the file. This is a known limitation.
+            (incident photos, community media, city-hub photos, criminal-intelligence photos,
+            chat images and voice notes, and profile photos/avatars). Chat images and voice
+            notes are private: only members of the relevant organisation can open them, via
+            signed links. Profile photos (avatars) are likewise moving to private storage
+            with signed links on web and authenticated fetches in the Android widget; until
+            that final migration step is applied live, some older avatar links may still use
+            public URL patterns. Other files, including emergency-directory logos and
+            security-company branding, are still used with public URL patterns in the app.
+            Anyone who has those URLs may be able to open the file. This is a known limitation.
           </p>
         </section>
 

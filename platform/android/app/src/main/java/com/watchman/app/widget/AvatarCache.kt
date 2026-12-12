@@ -8,14 +8,25 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import com.watchman.app.car.CarSession
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.MessageDigest
 
 /**
  * Small circular avatar bitmaps on disk. Runs on the refresh worker only. Short timeouts, https
- * only, no auth headers, never throws. A failed download leaves the placeholder.
+ * only, never throws. A failed download leaves the placeholder.
+ *
+ * The `avatars` bucket is private: refs that resolve to an avatars object (legacy
+ * `.../storage/v1/object/public/avatars/<path>` URLs, `avatars/<path>` refs, or bare
+ * object paths — new `<user_id>/<file>` and legacy flat `<userId>-<ts>.<ext>`) are
+ * fetched from the Storage authenticated endpoint with the signed-in user's JWT
+ * (`Authorization: Bearer <jwt>` + `apikey`), which works for the bucket both before
+ * and after it flips private (subject to the avatars SELECT RLS) and needs no signed
+ * URL expiry handling. External non-Supabase HTTPS avatars keep the plain fetch.
  */
 object AvatarCache {
     const val MAX_AVATARS = 3
@@ -24,21 +35,33 @@ object AvatarCache {
     private const val TIMEOUT_MS = 4_000
     private const val MAX_AGE_MS = 6L * 60 * 60 * 1000
 
-    /** Returns one file name per id (up to [MAX_AVATARS]); "" means use the placeholder. */
-    fun sync(context: Context, userIds: List<String>, urlByUser: Map<String, String>): List<String> {
+    /**
+     * Returns one file name per id (up to [MAX_AVATARS]); "" means use the placeholder.
+     * [session] is the signed-in user's Supabase session, needed to read avatars from
+     * the private bucket; without it, avatars-bucket refs are skipped but external
+     * HTTPS avatars still load.
+     */
+    fun sync(
+        context: Context,
+        userIds: List<String>,
+        urlByUser: Map<String, String>,
+        session: CarSession? = null,
+    ): List<String> {
         val dir = File((context.applicationContext ?: context).filesDir, WidgetStateStore.AVATAR_DIR)
         dir.mkdirs()
         val names = ArrayList<String>()
         for (id in userIds.take(MAX_AVATARS)) {
             val url = urlByUser[id]?.trim().orEmpty()
-            if (url.isEmpty() || !url.startsWith("https://")) {
+            val objectPath = avatarObjectPath(url)
+            val isExternalHttps = objectPath == null && url.startsWith("https://")
+            if (url.isEmpty() || (objectPath == null && !isExternalHttps) || (objectPath != null && session == null)) {
                 names.add("")
                 continue
             }
             val name = fileName(id)
             val file = File(dir, name)
             val fresh = file.isFile && System.currentTimeMillis() - file.lastModified() < MAX_AGE_MS
-            if (!fresh) download(url, file)
+            if (!fresh) download(url, objectPath, session, file)
             names.add(if (file.isFile) name else "")
         }
         dir.listFiles()?.forEach { if (it.name !in names) it.delete() }
@@ -60,13 +83,65 @@ object AvatarCache {
         return digest.joinToString("") { "%02x".format(it) }.take(24) + ".png"
     }
 
-    private fun download(url: String, target: File) {
+    /**
+     * Object path inside the avatars bucket for a stored ref, or null when [ref] is not
+     * an avatars object (external URL, empty, or unsafe). Handles legacy full Storage
+     * URLs (`.../object/public/avatars/<path>`, signed variants too), `avatars/<path>`
+     * refs, and bare object paths (`<user_id>/<file>` or legacy flat names). Query/hash
+     * are stripped, percent-encoding is decoded once, and any `..`, backslash, or
+     * leading-slash shape is rejected so traversal can never escape the bucket path.
+     */
+    fun avatarObjectPath(ref: String?): String? {
+        if (ref.isNullOrBlank()) return null
+        val trimmed = ref.trim()
+        if (trimmed.startsWith("blob:") || trimmed.startsWith("data:")) return null
+        val noQuery = trimmed.split('#', '?', limit = 2)[0]
+        val marker = "/avatars/"
+        val markerAt = noQuery.lastIndexOf(marker)
+        val raw = when {
+            markerAt != -1 -> noQuery.substring(markerAt + marker.length)
+            noQuery.startsWith("avatars/") -> noQuery.substring("avatars/".length)
+            noQuery.startsWith("https://") || noQuery.startsWith("http://") -> return null
+            else -> noQuery.trimStart('/')
+        }
+        if (raw.isEmpty()) return null
+        val decoded = try {
+            URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+        } catch (ignored: Exception) {
+            return null
+        }
+        if (decoded.isEmpty() || decoded.startsWith("/") || decoded.contains("..") ||
+            decoded.contains('\\') || decoded.contains('\u0000')
+        ) {
+            return null
+        }
+        return decoded
+    }
+
+    /** Authenticated Storage URL for [path], each segment percent-encoded. */
+    fun authenticatedAvatarUrl(supabaseUrl: String, path: String): String {
+        val encoded = path.split('/').joinToString("/") { segment ->
+            URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
+        }
+        return "${supabaseUrl.trimEnd('/')}/storage/v1/object/authenticated/avatars/$encoded"
+    }
+
+    private fun download(url: String, objectPath: String?, session: CarSession?, target: File) {
         try {
-            val connection = URL(url).openConnection() as HttpURLConnection
+            val fetchUrl = if (objectPath != null && session != null) {
+                authenticatedAvatarUrl(session.supabaseUrl, objectPath)
+            } else {
+                url
+            }
+            val connection = URL(fetchUrl).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 connection.instanceFollowRedirects = false
+                if (objectPath != null && session != null) {
+                    connection.setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                    connection.setRequestProperty("apikey", session.anonKey)
+                }
                 if (connection.responseCode !in 200..299) return
                 val bytes = connection.inputStream.use { input ->
                     val out = java.io.ByteArrayOutputStream()

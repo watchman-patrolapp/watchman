@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  AVATARS_BUCKET,
   CHAT_MEDIA_BUCKET,
   CITY_HUB_PHOTO_BUCKET,
   COMMUNITY_MEDIA_BUCKET,
   INCIDENT_PHOTOS_BUCKET,
+  avatarObjectPath,
   bareMediaPath,
   chatMediaObjectPath,
+  isAvatarRef,
   isChatMediaRef,
   prefixedMediaRef,
+  resolveAvatarRef,
   resolveMediaRef,
 } from "../privateMediaPath.js";
 
@@ -87,15 +91,82 @@ test("chatMediaObjectPath builds org-prefixed upload paths and rejects bad parts
   assert.equal(chatMediaObjectPath(ORG_ID, "images", ""), null);
 });
 
+const USER_ID = "a0000000-0000-4000-8000-000000000001";
+const AVATAR_PUBLIC_URL = `https://example.supabase.co/storage/v1/object/public/avatars/${USER_ID}-1700000000000.jpg`;
+const AVATAR_NEW_PATH = `${USER_ID}/1700000000000.jpg`;
+
+test("legacy public avatar URL becomes the object path", () => {
+  assert.deepEqual(resolveMediaRef(AVATAR_PUBLIC_URL), {
+    bucket: AVATARS_BUCKET,
+    path: `${USER_ID}-1700000000000.jpg`,
+  });
+  assert.equal(bareMediaPath(AVATAR_PUBLIC_URL, AVATARS_BUCKET), `${USER_ID}-1700000000000.jpg`);
+  assert.equal(isAvatarRef(AVATAR_PUBLIC_URL), true);
+  assert.deepEqual(resolveAvatarRef(AVATAR_PUBLIC_URL), {
+    bucket: AVATARS_BUCKET,
+    path: `${USER_ID}-1700000000000.jpg`,
+  });
+});
+
+test("new bare <user_id>/ avatar paths resolve with and without bucket prefix", () => {
+  assert.deepEqual(resolveAvatarRef(AVATAR_NEW_PATH), {
+    bucket: AVATARS_BUCKET,
+    path: AVATAR_NEW_PATH,
+  });
+  assert.deepEqual(resolveAvatarRef(`avatars/${AVATAR_NEW_PATH}`), {
+    bucket: AVATARS_BUCKET,
+    path: AVATAR_NEW_PATH,
+  });
+  assert.equal(
+    resolveAvatarRef(
+      `https://example.supabase.co/storage/v1/object/sign/avatars/${AVATAR_NEW_PATH}?token=x`
+    )?.path,
+    AVATAR_NEW_PATH
+  );
+  assert.equal(isAvatarRef(AVATAR_NEW_PATH), true);
+});
+
+test("external OAuth avatars and local previews are not avatar refs", () => {
+  assert.equal(isAvatarRef("https://lh3.googleusercontent.com/a/ACg8ocK.jpg"), false);
+  assert.equal(isAvatarRef("blob:http://localhost/preview"), false);
+  assert.equal(isAvatarRef("data:image/jpeg;base64,AAAA"), false);
+  assert.equal(isAvatarRef(""), false);
+  assert.equal(isAvatarRef(null), false);
+  assert.equal(
+    isAvatarRef("https://example.supabase.co/storage/v1/object/public/chat-media/images/x.jpg"),
+    false
+  );
+});
+
+test("avatarObjectPath builds <user_id>/<file> upload paths and rejects bad parts", () => {
+  assert.equal(avatarObjectPath(USER_ID, "1700000000000.jpg"), AVATAR_NEW_PATH);
+  assert.equal(avatarObjectPath("", "x.jpg"), null);
+  assert.equal(avatarObjectPath("not-a-uuid", "x.jpg"), null);
+  assert.equal(avatarObjectPath(USER_ID, "../evil.jpg"), null);
+  assert.equal(avatarObjectPath(USER_ID, "nested/x.jpg"), null);
+  assert.equal(avatarObjectPath(USER_ID, "/x.jpg"), null);
+  assert.equal(avatarObjectPath(USER_ID, ""), null);
+});
+
+test("avatar traversal refs are rejected", () => {
+  assert.equal(isAvatarRef(`${USER_ID}/../secret.jpg`), false);
+  assert.equal(
+    resolveAvatarRef(`https://example.supabase.co/storage/v1/object/public/avatars/${USER_ID}/../secret.jpg`),
+    null
+  );
+});
+
 test("dot-dot, other buckets, and blob urls are rejected", () => {
   assert.equal(
     resolveMediaRef("https://example.supabase.co/storage/v1/object/public/incident-photos/../secret.jpg"),
     null
   );
   assert.equal(resolveMediaRef("org/../secret.jpg", COMMUNITY_MEDIA_BUCKET), null);
-  assert.equal(
+  // avatars is a private-media bucket now: a URL naming it resolves to avatars
+  // even when the caller guessed a different default bucket.
+  assert.deepEqual(
     resolveMediaRef("https://example.supabase.co/storage/v1/object/public/avatars/user.png", INCIDENT_PHOTOS_BUCKET),
-    null
+    { bucket: AVATARS_BUCKET, path: "user.png" }
   );
   assert.equal(resolveMediaRef("blob:http://localhost/preview"), null);
 });

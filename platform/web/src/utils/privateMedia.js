@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../supabase/client";
 import {
+  AVATARS_BUCKET,
   CHAT_MEDIA_BUCKET,
   CITY_HUB_PHOTO_BUCKET,
+  isAvatarRef,
   isChatMediaRef,
   resolveMediaRef,
 } from "./privateMediaPath";
 
-export { CHAT_MEDIA_BUCKET };
+export { AVATARS_BUCKET, CHAT_MEDIA_BUCKET };
 
 export const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const REFRESH_BEFORE_EXPIRY_SECONDS = 120;
@@ -141,6 +143,29 @@ export function useChatMediaSrc(stored) {
   if (isLocalPreviewRef(raw)) return raw;
   if (!chatRef) return raw || null;
   return signed;
+}
+
+/**
+ * Resolve a stored avatar value for display.
+ * - blob:/data: previews and external (OAuth/non-Supabase) URLs pass through.
+ * - avatars refs (legacy public URL, `avatars/<path>`, new `<user_id>/...`
+ *   bare paths, legacy flat `<user_id>-...` names) become cached signed URLs:
+ *   `""` while loading, `null` when the object cannot be signed.
+ */
+export function useAvatarSrc(stored) {
+  const raw = typeof stored === "string" ? stored : "";
+  const avatarRef = !isLocalPreviewRef(raw) && isAvatarRef(raw);
+  const signed = useSignedMediaSrc(avatarRef ? raw : null, AVATARS_BUCKET);
+  if (isLocalPreviewRef(raw)) return raw;
+  if (!avatarRef) return raw || null;
+  return signed;
+}
+
+/** Non-hook twin of `useAvatarSrc` for one-off callers. */
+export async function resolveAvatarUrl(stored) {
+  const raw = typeof stored === "string" ? stored : "";
+  if (!raw || isLocalPreviewRef(raw) || !isAvatarRef(raw)) return raw || null;
+  return resolveSignedMediaUrl(raw, AVATARS_BUCKET);
 }
 
 /** Non-hook twin of `useChatMediaSrc` for one-off callers (downloads, exports). */

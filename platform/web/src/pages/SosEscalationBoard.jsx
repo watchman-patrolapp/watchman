@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AvatarImg from '../components/AvatarImg';
 import { Navigate, useNavigate } from "react-router-dom";
 import toast from "../utils/notify";
 import { FaEnvelope, FaMapMarkerAlt, FaPhone, FaUser } from "react-icons/fa";
@@ -35,7 +36,7 @@ function SosProfileCard({ alert }) {
     <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/60">
       <div className="flex items-start gap-3">
         {alert.avatarUrl ? (
-          <img src={alert.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+          <AvatarImg stored={alert.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
         ) : (
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-sm font-bold text-red-800 dark:bg-red-950/50 dark:text-red-200">
             {initialsFrom(alert.fullName, alert.email)}

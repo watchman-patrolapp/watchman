@@ -5,6 +5,7 @@ import {
   isChatMediaPath,
   isOwnedStoragePath,
   isOwnAvatarName,
+  isOwnAvatarPath,
   isStructurallyOwnedPath,
   objectPathFor,
   runAccountMediaPurge,
@@ -33,6 +34,19 @@ Deno.test('avatar and chat path guards', () => {
   assertEquals(isOwnAvatarName(`${U}-1700000000000.jpg`, U), true);
   assertEquals(isOwnAvatarName(`22222222-2222-2222-2222-222222222222-1.jpg`, U), false);
   assertEquals(isOwnAvatarName(`folder/${U}-1.jpg`, U), false);
+  // New-format "<userId>/<file>" avatar paths (private avatars rollout).
+  assertEquals(isOwnAvatarPath(`${U}/avatar.jpg`, U), true);
+  assertEquals(isOwnAvatarPath(`${U}-1700000000000.jpg`, U), true);
+  assertEquals(isOwnAvatarPath(`${OTHER}/avatar.jpg`, U), false);
+  assertEquals(isOwnAvatarPath(`${U}/../evil.jpg`, U), false);
+  assertEquals(isOwnAvatarPath('avatar.jpg', U), false);
+  assertEquals(isStructurallyOwnedPath('avatars', `${U}/avatar.jpg`, U), true);
+  assertEquals(isStructurallyOwnedPath('avatars', `${OTHER}/avatar.jpg`, U), false);
+  assertEquals(isOwnedStoragePath({ bucket: 'avatars', path: `${U}/avatar.jpg`, userId: U, owner: OTHER }), false);
+  assertEquals(isOwnedStoragePath({ bucket: 'avatars', path: `${U}/avatar.jpg`, userId: U, owner: U }), true);
+  // Bare object paths resolve for avatars; external URLs never do.
+  assertEquals(objectPathFor(`${U}/avatar.jpg`, 'avatars', true), `${U}/avatar.jpg`);
+  assertEquals(objectPathFor(`${BASE}/public/avatars/${U}/avatar.jpg`, 'avatars', true), `${U}/avatar.jpg`);
   assertEquals(isChatMediaPath('images/img-1.jpg'), true);
   assertEquals(isChatMediaPath('voice/voice-1.webm'), true);
   assertEquals(isChatMediaPath(`${OTHER}/images/img-1.jpg`), true);
@@ -261,6 +275,25 @@ Deno.test('planted foreign-owned chat/City Hub media is skipped, own media still
     photo_urls: ['p1/planted.jpg', 'p2/victim.jpg'],
     document_attachments: ['p1/planted.pdf'],
   });
+});
+
+Deno.test('plan purges new-format <userId>/<file> avatars plus legacy flat avatars', async () => {
+  const admin = fakeAdmin(
+    {
+      // New canonical stored value: the bare object path.
+      users: [{ id: U, avatar_url: `${U}/current.jpg` }],
+      chat_messages: [],
+      city_hub_posts: [],
+      city_hub_media_copies: [],
+      local_service_listings: [],
+    },
+    {
+      avatars: [`${U}-1.jpg`, `${U}/current.jpg`, `${U}/stray.jpg`, `${OTHER}/victim.jpg`, 'someone-else-1.jpg'],
+    }
+  );
+  const plan = await buildAccountMediaPurgePlan(admin, U, 'test');
+  await runAccountMediaPurge(admin, plan, 'test');
+  assertEquals(admin.removed['avatars']?.sort(), [`${U}-1.jpg`, `${U}/current.jpg`, `${U}/stray.jpg`]);
 });
 
 Deno.test('account deletion purges media before deleting referenced rows', async () => {

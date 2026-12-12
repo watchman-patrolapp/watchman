@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AvatarImg from '../AvatarImg';
 import { useNavigate } from "react-router-dom";
 import toast from "../../utils/notify";
 import { FaBell, FaEnvelope, FaMapMarkerAlt, FaPhone, FaUser } from "react-icons/fa";
@@ -164,7 +165,7 @@ function SosCard({ alert, busy, onRespond, onResolve, onChat }) {
     <article className="rounded-xl border border-red-200 bg-white p-2.5 dark:border-red-900/70 dark:bg-gray-950/40">
       <div className="flex items-start gap-2">
         {alert.avatarUrl ? (
-          <img src={alert.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+          <AvatarImg stored={alert.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
         ) : (
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-100 text-[10px] font-bold text-red-800 dark:bg-red-950/60 dark:text-red-200">
             {initialsFrom(alert.fullName, alert.email)}
@@ -248,7 +249,7 @@ export function PartnerSosDetailCard({ alert, busy, onRespond, onResolve, onChat
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           {alert.avatarUrl ? (
-            <img src={alert.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+            <AvatarImg stored={alert.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
           ) : (
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-100 text-sm font-bold text-red-800 dark:bg-red-950/60 dark:text-red-200">
               {initialsFrom(alert.fullName, alert.email)}

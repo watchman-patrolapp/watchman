@@ -1,4 +1,5 @@
 import { FaMapMarkerAlt, FaSync } from 'react-icons/fa';
+import AvatarImg from '../../components/AvatarImg';
 import SoundToggle from '../../components/SoundToggle';
 import ThemeToggle from '../../components/ThemeToggle';
 import AppNotificationBell from '../../components/layout/AppNotificationBell';
@@ -40,7 +41,7 @@ export default function DashboardHeader({
             <div className="flex items-start space-x-4 min-w-0">
               <button type="button" onClick={onOpenProfile} aria-label={`Open profile for ${firstName}`} className="focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-full shrink-0">
                 {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white dark:ring-gray-300 shadow-md" />
+                  <AvatarImg stored={user.avatarUrl} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-white dark:ring-gray-300 shadow-md" />
                 ) : (
                   <div className="h-16 w-16 rounded-full bg-white dark:bg-gray-200 text-teal-600 dark:text-teal-800 flex items-center justify-center text-2xl font-bold shadow-md">
                     {initials}

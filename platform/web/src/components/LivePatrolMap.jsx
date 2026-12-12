@@ -18,6 +18,7 @@ import { isRpcNotFoundError } from '../utils/isRpcNotFound';
 import { adaptivePollIntervalMs, subscribeDataBudgetHints, distanceMeters } from '../utils/dataSaverProfile';
 import { formatLastGpsForMap } from '../utils/formatPatrolClock';
 import PatrollerPhotoPreview from './patrol/PatrollerPhotoPreview';
+import AvatarImg from './AvatarImg';
 import BrandedLoader from './layout/BrandedLoader';
 import { useScopedOrganization } from '../utils/organizationScope';
 import { parsePatrolTime } from '../utils/watchTime';
@@ -744,8 +745,8 @@ export default function LivePatrolMap() {
                     aria-label={`View photo of ${patrol.user_name || 'patroller'}`}
                   >
                     {listAvatarUrl ? (
-                      <img
-                        src={listAvatarUrl}
+                      <AvatarImg
+                        stored={listAvatarUrl}
                         alt=""
                         className="w-10 h-10 rounded-full object-cover shadow-sm bg-white dark:bg-gray-800"
                         style={{ border: `3px solid ${borderHex}` }}

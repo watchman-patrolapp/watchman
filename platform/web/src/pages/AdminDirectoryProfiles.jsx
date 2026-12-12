@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import AvatarImg from '../components/AvatarImg';
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../supabase/client";
 import { FaUser, FaMapMarkerAlt, FaEnvelope, FaPhone, FaArrowLeft, FaCalendarAlt } from "react-icons/fa";
@@ -390,8 +391,8 @@ export default function AdminDirectoryProfiles({ variant = "patroller" }) {
                 <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0 flex items-start gap-3">
                   <div className="shrink-0">
                     {row.avatar_url ? (
-                      <img
-                        src={row.avatar_url}
+                      <AvatarImg
+                        stored={row.avatar_url}
                         alt=""
                         className={`h-12 w-12 rounded-full object-cover ring-2 ${theme.ring}`}
                       />
