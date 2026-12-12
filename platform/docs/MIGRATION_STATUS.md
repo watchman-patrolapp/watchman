@@ -68,9 +68,8 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | `20261126040000_sa_places_city_defaults.sql` | Makes the default city caller-based, keeps an explicit city, applies the sign-up city, and lists contacts with city and suburb. | Live | 2026-11-26 |
 | `20261126050000_sa_places_tighten.sql` | Tightens CHECKs (drops `city_admin`), attaches leftover unscoped rows to the first watch, and requires a city on organisations and suburbs. | Live | 2026-11-27 |
 | `20261211010000_security_batch_1_rls.sql` | Security Batch 1 (F09/F08/F11/F10/F36/F37): drops leftover membership-only `*_org` policies on sos_alerts, patrol tables, resident_report_events and profile_match_queue; adds role/org-scoped replacements and an SOS identity-column update guard trigger. | **Pending** | — |
-
+| `20261212020000_security_batch_2_assign_resident.sql` | Security Batch 2 (F18): `assign_resident_to_neighborhood` now requires a destination nw_admin/committee (or platform/global staff), an in-scope resident or an approvable pending join request, never grants nw_admin/committee from `users.role`, and never strips another watch's nw_admin membership. | Pending | |
 All 7 SA places seed chunks (12,162 places) were verified live as of 2026-11-26.
-
 ## Edge functions
 
 - `notify-chat-message` deployed 2026-11-23.
