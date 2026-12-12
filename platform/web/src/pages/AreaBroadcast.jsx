@@ -9,7 +9,6 @@ import ReportContentButton from "../components/community/ReportContentButton";
 import { useOrgCapabilities } from "../hooks/useOrgCapabilities";
 import { isRpcNotFoundError } from "../utils/isRpcNotFound";
 import {
-  applyAreaBroadcastChange,
   areaBroadcastActionError,
   authorBadgeLabel,
   editAreaBroadcast,
@@ -106,10 +105,7 @@ export default function AreaBroadcast() {
   }, [load, showHidden, activeOrganizationId]);
 
   useEffect(() => {
-    const unsubscribe = subscribeAreaBroadcasts(activeOrganizationId, (payload) => {
-      if (!showHiddenRef.current) {
-        setRows((prev) => applyAreaBroadcastChange(prev, payload));
-      }
+    const unsubscribe = subscribeAreaBroadcasts(activeOrganizationId, () => {
       void load();
     });
     return unsubscribe;

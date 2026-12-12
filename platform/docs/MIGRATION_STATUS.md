@@ -7,6 +7,7 @@ Production Supabase migrations are applied by hand in the SQL editor, not throug
 | File | What it does | Live? | Date run |
 |---|---|---|---|
 | `20261212030000_security_batch_3_verification_and_rpc_grants.sql` | Security Batch 3: `mark_resident_verified` back to service_role only (F03); `signup_track` immutable in the G5 guard and sign-up wrappers return `already_applied` cleanly (F01); `resolve_patrol_organization_id`, `resident_watch_area_id`, `security_company_staff_ids`, and `patroller_request_staff_ids` to service_role only (F44, F48, F69, F70); advisor bulk-grant audit re-asserts (F71). | Pending | |
+| `20261212130000_security_batch_13_realtime_channels.sql` | Security Batch 13 (F35, F41): org-scoped private realtime topics — `emergency-chat-typing-<orgId>` member SELECT/INSERT and `area-broadcasts-<orgId>` member SELECT only (no client INSERT) via `realtime.messages` RLS; `trg_area_broadcast_visibility_signal` now sends privately. | Pending | |
 
 ## November 2026 migrations
 
