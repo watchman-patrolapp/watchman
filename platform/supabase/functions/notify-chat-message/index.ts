@@ -20,6 +20,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { SignJWT, importPKCS8 } from 'https://esm.sh/jose@5.2.3'
 import { getServiceRoleKey, requireWebhookSecret } from '../_shared/auth.ts'
+import { isCriticalChatRecord } from '../_shared/chatNotify.ts'
 
 // G6: drop recipients who muted this kind (or are in quiet hours). Mandatory
 // kinds always pass server-side. Fail closed (throw) if the RPC errors so
@@ -115,10 +116,10 @@ Deno.serve(async (req) => {
     OPS_ROLES.has(String(role || '').trim().toLowerCase().replace(/-/g, '_'))
 
   const visibility = String(record.visibility ?? 'patrol')
-  const isCritical =
-    record.is_critical === true ||
-    record.is_critical === 'true' ||
-    /^sos\b/i.test(text)
+  // F24: only the trusted DB column escalates to SOS. Message text such as
+  // "SOS help" on a resident row must never be treated as critical.
+  // post_sos_chat_message() (Batch 8) writes is_critical=true, visibility='patrol'.
+  const isCritical = isCriticalChatRecord(record)
   const organizationId = String(record.organization_id ?? '').trim()
 
   // Fail closed: never fan out to every device when org is missing.
