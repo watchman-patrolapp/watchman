@@ -1,5 +1,5 @@
 // src/pages/Dashboard.jsx
-import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { supabase } from "../supabase/client";
@@ -21,7 +21,7 @@ import PageSkeleton from '../components/layout/PageSkeleton';
 import { canAccessAdminPanel, canReviewFeedback, isStaffForModerationAlerts } from '../auth/staffRoles';
 import { canAccessPatrolSchedule, canAccessSosBoard, canStartOrEndPatrol, canStaffVerifyResident, canUseHouseholdMode, canViewCityHub, canViewIntelligence, homePathForRole, isHouseholdModeRole } from '../auth/roleMatrix';
 import { hasHydratedAppRole } from '../auth/appRole';
-import { peekWidgetAction, subscribeWidgetAction, takeWidgetAction } from '../geo/widgetActions';
+import { createWidgetEndPatrolGate, peekWidgetAction, stripWidgetActionParams, subscribeWidgetAction, takeWidgetAction } from '../geo/widgetActions';
 import { useProfileAccessGate } from '../auth/useProfileAccessGate';
 import ProfileLoadRecovery from '../components/ProfileLoadRecovery';
 import { useActiveOrganization } from '../auth/useActiveOrganization';
@@ -44,7 +44,7 @@ import GpsTrackingPanel from './dashboard/GpsTrackingPanel';
 import DashboardProfileCard from './dashboard/DashboardProfileCard';
 import DashboardPrimaryActions from './dashboard/DashboardPrimaryActions';
 import DashboardShortcutGrid from './dashboard/DashboardShortcutGrid';
-import { PatrolWarningModal, VehiclePickerModal } from './dashboard/PatrolDialogs';
+import { PatrolWarningModal, VehiclePickerModal, WidgetEndPatrolConfirmModal } from './dashboard/PatrolDialogs';
 import LastUpdatedNote from '../offline/LastUpdatedNote';
 import { OFFLINE_SCREENS, userFacingReadError } from '../offline/policy';
 import { patchScreenSnapshot, readScreenSnapshot } from '../offline/snapshots';
@@ -308,16 +308,49 @@ export default function Dashboard() {
     refetchUnread,
   });
 
-  // Android home-screen widget: Start / End patrol run through the same check-in / check-out as the
-  // buttons (vehicle picker, GPS service, disclosures). The action is consumed once.
+  // Android home-screen widget: Start runs through the same check-in as the button (vehicle
+  // picker, GPS service, disclosures). End patrol NEVER checks out from the deep link itself:
+  // it only arms a confirmation modal, and checkout runs solely if the user confirms there.
+  // The action is consumed once and stripped from the URL, so a reload cannot re-fire it.
   const widgetAction = useSyncExternalStore(subscribeWidgetAction, peekWidgetAction, () => null);
+  const [confirmingWidgetEndPatrol, setConfirmingWidgetEndPatrol] = useState(false);
+  const checkOutRef = useRef(patrol.handleCheckOut);
+  useEffect(() => {
+    checkOutRef.current = patrol.handleCheckOut;
+  }, [patrol.handleCheckOut]);
+  const widgetEndPatrolGate = useMemo(
+    () => createWidgetEndPatrolGate(() => { void checkOutRef.current?.(); }),
+    []
+  );
+  const clearWidgetActionFromUrl = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const cleaned = stripWidgetActionParams(window.location.href);
+    if (cleaned !== window.location.href) {
+      window.history.replaceState(window.history.state, '', cleaned);
+    }
+  }, []);
+  const confirmWidgetEndPatrol = useCallback(() => {
+    setConfirmingWidgetEndPatrol(false);
+    widgetEndPatrolGate.confirm();
+    clearWidgetActionFromUrl();
+  }, [widgetEndPatrolGate, clearWidgetActionFromUrl]);
+  const cancelWidgetEndPatrol = useCallback(() => {
+    setConfirmingWidgetEndPatrol(false);
+    widgetEndPatrolGate.cancel();
+    clearWidgetActionFromUrl();
+  }, [widgetEndPatrolGate, clearWidgetActionFromUrl]);
   useEffect(() => {
     if (!widgetAction || patrol.loadingPatrol || !user?.id || !hasHydratedAppRole(user?.role)) return;
     const action = takeWidgetAction();
-    if (!action || !canDoPatrolOps) return;
-    if (action === 'start-patrol' && !patrol.activePatrol) void patrol.handleCheckIn();
-    if (action === 'end-patrol' && patrol.activePatrol) void patrol.handleCheckOut();
-  }, [widgetAction, patrol, user?.id, user?.role, canDoPatrolOps]);
+    if (!action) return;
+    const effect = widgetEndPatrolGate.request(action, {
+      activePatrol: Boolean(patrol.activePatrol),
+      canDoPatrolOps,
+    });
+    clearWidgetActionFromUrl();
+    if (effect === 'start-patrol') void patrol.handleCheckIn();
+    if (effect === 'confirm-end-patrol') setConfirmingWidgetEndPatrol(true);
+  }, [widgetAction, patrol, user?.id, user?.role, canDoPatrolOps, widgetEndPatrolGate, clearWidgetActionFromUrl]);
 
   if (profileView === "session" || profileView === "pending" || !hasHydratedAppRole(user?.role)) {
     if (profileView === "offline" || profileView === "error") {
@@ -484,6 +517,11 @@ export default function Dashboard() {
         onDismissWarning={() => patrol.setShowWarning(false)}
         onScheduleAutoClose={patrol.setAutoCloseAt}
         onEndPatrol={() => patrol.handleCheckOut(false)}
+      />
+      <WidgetEndPatrolConfirmModal
+        open={confirmingWidgetEndPatrol}
+        onConfirm={confirmWidgetEndPatrol}
+        onCancel={cancelWidgetEndPatrol}
       />
       <VehiclePickerModal
         open={patrol.showVehiclePicker}

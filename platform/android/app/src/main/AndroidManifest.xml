@@ -30,11 +30,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Widget deep links: za.co.africuz.watchman://widget/<action> -->
+            <!-- Widget deep links: za.co.africuz.watchman://widget/<action>.
+                 No BROWSABLE category: widgets launch via explicit PendingIntents
+                 (WidgetIntents.link sets MainActivity as the component), so a
+                 browser or another app must not be able to open these routes. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="@string/custom_url_scheme" android:host="widget" />
             </intent-filter>
         </activity>

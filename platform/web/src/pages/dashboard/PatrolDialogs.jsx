@@ -41,6 +41,45 @@ export function PatrolWarningModal({
   );
 }
 
+export function WidgetEndPatrolConfirmModal({ open, onConfirm, onCancel }) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="widget-end-patrol-title"
+        className="bg-white dark:bg-gray-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl"
+      >
+        <h2 id="widget-end-patrol-title" className="text-xl font-bold mb-2 text-gray-900 dark:text-white">
+          End patrol?
+        </h2>
+        <p className="text-gray-700 dark:text-gray-300 mb-4">
+          You opened End patrol from the widget. Ending now stops live tracking. Confirm only if you
+          mean to end this patrol.
+        </p>
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-100 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+          >
+            End Patrol
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function VehiclePickerModal({
   open,
   vehicles,
