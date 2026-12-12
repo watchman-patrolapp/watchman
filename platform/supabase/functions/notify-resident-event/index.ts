@@ -11,6 +11,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SignJWT, importPKCS8 } from "https://esm.sh/jose@5.2.3";
 import { getServiceRoleKey } from "../_shared/auth.ts";
+import {
+  callerSecurityCompanyIds,
+  membershipPushCopy,
+  pickAuthorizedMembership,
+} from "../_shared/residentEventMembership.ts";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -254,51 +259,97 @@ Deno.serve(async (req) => {
     tag = "broadcast";
     recipientIds = [...ids];
   } else if (type === "membership") {
+    // F29: never trust body status/companyName, and never treat
+    // security_admin as global staff. Verify a real
+    // resident_security_memberships row (review_security_membership model:
+    // global/platform staff, that company's security_admin, or the resident
+    // themselves) and derive copy from the DB row + organizations.name.
+    // Preferred body: { type:'membership', membershipId, residentUserId? }.
+    // Legacy { residentUserId } still works (newest authorized row).
+    const membershipId = String(body.membershipId || "").trim();
+    const requestedCompanyId = String(body.companyId || body.securityCompanyId || "").trim();
+
+    let membershipQuery = supabase
+      .from("resident_security_memberships")
+      .select("id, resident_user_id, security_company_id, membership_status")
+      .order("updated_at", { ascending: false })
+      .limit(20);
+    if (membershipId) membershipQuery = membershipQuery.eq("id", membershipId);
     const residentId = String(body.residentUserId || "").trim();
-    const status = String(body.status || "").toLowerCase();
-    const companyName = String(body.companyName || "").trim() || "your security company";
-    if (!residentId) {
+    if (residentId) membershipQuery = membershipQuery.eq("resident_user_id", residentId);
+    if (!membershipId && !residentId) {
       return new Response(JSON.stringify({ error: "Invalid membership target" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const { data: actor } = await supabase.from("users").select("id, role").eq("id", callerId).maybeSingle();
-    const role = String(actor?.role || "").toLowerCase().replace(/-/g, "_");
-    const staff = ["admin", "technical_support", "security_admin"].includes(role);
-    if (!staff && callerId !== residentId) {
-      const { data: membership } = await supabase
-        .from("resident_security_memberships")
-        .select("id, security_company_id")
-        .eq("resident_user_id", residentId)
-        .limit(20);
-      const { data: orgs } = await supabase
-        .from("organization_members")
-        .select("organization_id")
-        .eq("user_id", callerId)
-        .eq("status", "active");
-      const mine = new Set((orgs || []).map((row) => String(row.organization_id)));
-      const allowed = (membership || []).some((row) => mine.has(String(row.security_company_id)));
-      if (!allowed) {
-        return new Response(JSON.stringify({ error: "forbidden" }), {
-          status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    const forbidden = () =>
+      new Response(JSON.stringify({ error: "forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    const { data: membershipRows } = await membershipQuery;
+    const rows = membershipRows || [];
+    const targetResidentId = residentId || String(rows[0]?.resident_user_id || "").trim();
+    if (!targetResidentId || rows.some((row) => String(row.resident_user_id) !== targetResidentId)) {
+      return forbidden();
+    }
+
+    // Caller actor; platform_role may be absent on very old schemas — fall back.
+    let actor: Record<string, unknown> | null = null;
+    const actorRes = await supabase
+      .from("users")
+      .select("id, role, platform_role, organization_id")
+      .eq("id", callerId)
+      .maybeSingle();
+    if (!actorRes.error) {
+      actor = actorRes.data;
+    } else {
+      const fallback = await supabase
+        .from("users")
+        .select("id, role, organization_id")
+        .eq("id", callerId)
+        .maybeSingle();
+      actor = fallback.data;
+    }
+    const { data: orgMembers } = await supabase
+      .from("organization_members")
+      .select("organization_id, member_role, status")
+      .eq("user_id", callerId)
+      .eq("status", "active");
+
+    const orgIds = [
+      ...new Set(
+        [...rows.map((row) => String(row.security_company_id || "")), String(actor?.organization_id || "")].filter(Boolean),
+      ),
+    ];
+    const orgTypeById: Record<string, string> = {};
+    const orgNameById: Record<string, string> = {};
+    if (orgIds.length) {
+      const { data: orgs } = await supabase.from("organizations").select("id, name, type").in("id", orgIds);
+      for (const org of orgs || []) {
+        orgTypeById[String(org.id)] = String(org.type || "");
+        orgNameById[String(org.id)] = String(org.name || "").trim();
       }
     }
-    if (status === "verified") {
-      title = "Security company verified you";
-      bodyText = `${companyName} confirmed you as their client.`;
-    } else if (status === "rejected") {
-      title = "Security membership was not confirmed";
-      bodyText = `${companyName} rejected this client claim. You can withdraw or transfer in Profile.`;
-    } else {
-      title = "Security membership updated";
-      bodyText = `${companyName} updated your membership.`;
-    }
+
+    const callerCompanyIds = callerSecurityCompanyIds(actor, orgMembers || [], orgTypeById);
+    const authorized = pickAuthorizedMembership({
+      callerId,
+      actor,
+      callerCompanyIds,
+      rows,
+      membershipId: membershipId || undefined,
+      companyId: requestedCompanyId || undefined,
+    });
+    if (!authorized) return forbidden();
+    const companyId = String(authorized.security_company_id || "");
+    const copy = membershipPushCopy(authorized, orgNameById[companyId] || "");
+    title = copy.title;
+    bodyText = copy.bodyText;
     path = "/profile";
     tag = "membership";
-    recipientIds = [residentId];
+    recipientIds = [targetResidentId];
   } else if (type === "wishlist_offer") {
     // Server-verified: only the offerer, only once per offer, only within 15 min of creating it.
     const offerId = String(body.offerId || "").trim();
