@@ -21,6 +21,8 @@ import {
   shouldAlertForChatMessage,
 } from '../utils/chatChannels';
 import { findExistingMessageIndexForRealtime } from '../utils/chatMessageMerge';
+import { parseTypingPayload, safeTypingDisplayName, typingChannelTopic } from '../utils/typingIndicator';
+import { getWorkingOrganizationId } from '../../utils/organizationScopeCore';
 
 export function useChatSession({
   user,
@@ -94,24 +96,29 @@ export function useChatSession({
     };
   }, []);
 
+  const typingOrganizationId =
+    activeOrganizationId || user?.activeOrganizationId || user?.organizationId || getWorkingOrganizationId() || null;
+
   useEffect(() => {
-    if (!user?.id) return undefined;
+    const topic = typingChannelTopic(typingOrganizationId);
+    if (!user?.id || !topic) return undefined;
     const ch = supabase
-      .channel('emergency-chat-typing', { config: { broadcast: { self: false } } })
+      .channel(topic, { config: { broadcast: { self: false }, private: true } })
       .on('broadcast', { event: 'typing' }, ({ payload }) => {
-        const uid = payload?.userId;
-        const uname = payload?.userName || 'Someone';
-        const active = !!payload?.active;
-        if (!uid || uid === user.id) return;
-        if (!active) {
-          setTypingUsers((prev) => prev.filter((u) => u.userId !== uid));
+        const parsed = parseTypingPayload(payload, {
+          selfId: user.id,
+          organizationId: typingOrganizationId,
+        });
+        if (!parsed) return;
+        if (!parsed.active) {
+          setTypingUsers((prev) => prev.filter((u) => u.userId !== parsed.userId));
           return;
         }
         setTypingUsers((prev) => {
-          const existing = prev.find((u) => u.userId === uid);
-          if (existing && existing.user_name === uname) return prev;
-          const rest = prev.filter((u) => u.userId !== uid);
-          return [...rest, { userId: uid, user_name: uname }];
+          const existing = prev.find((u) => u.userId === parsed.userId);
+          if (existing && existing.user_name === parsed.user_name) return prev;
+          const rest = prev.filter((u) => u.userId !== parsed.userId);
+          return [...rest, { userId: parsed.userId, user_name: parsed.user_name }];
         });
       })
       .subscribe((status) => {
@@ -121,22 +128,23 @@ export function useChatSession({
       typingChanRef.current = null;
       supabase.removeChannel(ch);
     };
-  }, [user?.id]);
+  }, [user?.id, typingOrganizationId]);
 
   const emitTyping = useCallback(
     (active) => {
-      if (!user?.id) return;
+      if (!user?.id || !typingOrganizationId) return;
       typingChanRef.current?.send({
         type: 'broadcast',
         event: 'typing',
         payload: {
           userId: user.id,
-          userName: user.fullName || user.email || 'Member',
+          userName: safeTypingDisplayName(user),
+          organizationId: typingOrganizationId,
           active,
         },
       });
     },
-    [user]
+    [user, typingOrganizationId]
   );
 
   const lastTypingEmitRef = useRef(0);

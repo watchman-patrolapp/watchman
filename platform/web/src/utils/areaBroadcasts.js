@@ -94,22 +94,14 @@ export function areaBroadcastActionError(error, fallback) {
   return message || fallback;
 }
 
-/** Drop a hidden notice immediately. Edit payloads that include text update in place. */
-export function applyAreaBroadcastChange(rows, payload) {
-  const next = payload?.new;
-  if (!next?.id || !Array.isArray(rows)) return rows;
-  if (next.hidden_at) return rows.filter((row) => row.id !== next.id);
-  if (next.headline == null && next.body == null) return rows;
-  return rows.map((row) => (
-    row.id === next.id
-      ? {
-          ...row,
-          headline: next.headline ?? row.headline,
-          body: next.body ?? row.body,
-          edited_at: next.edited_at ?? row.edited_at,
-        }
-      : row
-  ));
+/**
+ * Realtime payloads are untrusted for content: a spoofed broadcast must not
+ * hide or overwrite notices. Callers treat subscribeAreaBroadcasts events as
+ * invalidation signals and refetch via listAreaBroadcasts instead. Kept as a
+ * no-op for compatibility so no caller can accidentally apply payload text.
+ */
+export function applyAreaBroadcastChange(rows) {
+  return rows;
 }
 
 export async function listAreaBroadcasts(limit = 20) {
@@ -170,27 +162,27 @@ export async function listHiddenAreaBroadcasts(limit = 30) {
 }
 
 export function subscribeAreaBroadcasts(organizationId, onChange) {
-  const filter = organizationId ? { filter: `organization_id=eq.${organizationId}` } : {};
-  const topic = `area-broadcasts-${organizationId || "all"}`;
-  let channel = supabase
-    .channel(topic)
+  if (!organizationId || typeof onChange !== "function") return () => {};
+  const filter = { filter: `organization_id=eq.${organizationId}` };
+  const topic = `area-broadcasts-${organizationId}`;
+  const invalidate = () => onChange({ eventType: "UPDATE", new: {}, isInvalidation: true });
+  const channel = supabase
+    .channel(topic, { config: { private: true } })
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "area_broadcasts", ...filter },
-      onChange
+      invalidate
     )
     .on(
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "area_broadcasts", ...filter },
-      onChange
-    );
-  if (organizationId) {
-    channel = channel.on("broadcast", { event: "UPDATE" }, (message) => {
+      invalidate
+    )
+    .on("broadcast", { event: "UPDATE" }, (message) => {
       const row = message?.payload || {};
       if (row.organization_id && row.organization_id !== organizationId) return;
-      onChange({ eventType: "UPDATE", new: row });
+      invalidate();
     });
-  }
   channel.subscribe();
   return () => {
     supabase.removeChannel(channel);

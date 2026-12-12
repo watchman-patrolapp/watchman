@@ -38,7 +38,6 @@ import {
   listResidentNeighbourhoodActivity,
 } from "../utils/residentVerification";
 import {
-  applyAreaBroadcastChange,
   areaBroadcastAsActivityRow,
   authorBadgeLabel,
   formatClockTime,
@@ -248,9 +247,8 @@ export default function ResidentDashboard() {
 
   useEffect(() => {
     if (!user?.id) return undefined;
-    const unsubscribe = subscribeAreaBroadcasts(activeOrganizationId, (payload) => {
+    const unsubscribe = subscribeAreaBroadcasts(activeOrganizationId, () => {
       const gen = ++broadcastGen.current;
-      setBroadcasts((prev) => applyAreaBroadcastChange(prev, payload));
       void (async () => {
         const notices = await listAreaBroadcasts(20);
         if (gen !== broadcastGen.current) return;
