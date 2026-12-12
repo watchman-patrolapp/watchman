@@ -14,6 +14,7 @@ import LivePatrolMap from '../components/LivePatrolMap';
 import AdminPatrolRoutesSection from '../components/admin/AdminPatrolRoutesSection';
 import HouseholdsAwayCard from '../components/patrol/HouseholdsAwayCard';
 import CountriesAdminSection from '../components/admin/CountriesAdminSection';
+import AppUpdatePushPanel from '../components/admin/AppUpdatePushPanel';
 import { enrichPatrolRowsWithAvatars } from '../utils/enrichPatrolAvatars';
 import PatrollerPhotoPreview from '../components/patrol/PatrollerPhotoPreview';
 import { ChartSkeleton, StatCard, SectionCard } from '../components/admin/dashboard/AdminDashboardWidgets';
@@ -639,6 +640,12 @@ export default function AdminDashboard() {
         {canManageCountries ? (
           <SectionCard title="🌍 Countries">
             <CountriesAdminSection />
+          </SectionCard>
+        ) : null}
+
+        {canManageCountries ? (
+          <SectionCard title="📣 Push New Version Alert">
+            <AppUpdatePushPanel />
           </SectionCard>
         ) : null}
 

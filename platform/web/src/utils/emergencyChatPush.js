@@ -48,6 +48,23 @@ export async function registerEmergencyChatPush(userId, options = {}) {
       PushNotifications.addListener('registrationError', (err) => {
         console.warn('Push registration error:', err);
       });
+
+      // "New Version Available" push (notify-app-update): tapping opens the
+      // Play Store listing instead of a web route.
+      PushNotifications.addListener('pushNotificationActionPerformed', async (action) => {
+        const data = action?.notification?.data ?? {};
+        if (data.type !== 'app_update') return;
+        try {
+          const { openPlayStoreListing } = await import('./appUpdateNative');
+          if (await openPlayStoreListing()) return;
+        } catch {
+          /* fall through to the explicit store URL below */
+        }
+        const storeUrl = String(data.store_url || '').trim();
+        if (/^https:\/\//i.test(storeUrl)) {
+          window.open(storeUrl, '_blank', 'noopener');
+        }
+      });
     }
 
     await PushNotifications.register();
