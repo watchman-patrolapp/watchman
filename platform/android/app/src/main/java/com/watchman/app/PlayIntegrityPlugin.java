@@ -52,7 +52,7 @@ public class PlayIntegrityPlugin extends Plugin {
 
         try {
             IntegrityTokenRequest.Builder builder = IntegrityTokenRequest.builder()
-                    .setNonce(nonce);
+                    .setNonce(nonceText);
             if (cloudProjectNumber != null) {
                 builder.setCloudProjectNumber(cloudProjectNumber.longValue());
             }
