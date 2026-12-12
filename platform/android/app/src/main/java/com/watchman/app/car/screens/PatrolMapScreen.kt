@@ -30,6 +30,9 @@ import com.watchman.app.car.Dashboard
 import com.watchman.app.car.FailKind
 import com.watchman.app.car.LatLngAcc
 import com.watchman.app.car.PatrolSnapshot
+import com.watchman.app.car.Severity
+import com.watchman.app.car.map.CarMapRuntime
+import com.watchman.app.car.map.MapMarker
 import kotlin.math.max
 import kotlin.math.min
 
@@ -207,11 +210,15 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private fun buildModel(): Model {
-        failure?.let { return failureModel(it) }
+        failure?.let {
+            publishMapState(null, onPatrol = false)
+            return failureModel(it)
+        }
 
         val data = shown
         val onPatrol = data?.me?.onPatrol ?: (snapshot?.active == true)
         val showNearby = data != null && CarLogic.showNearby(data.sos.size, data.incidents.map { it.distanceKm })
+        publishMapState(data, onPatrol)
         // Constant title + APP_ICON header on every render (free refresh). The vertical map
         // strip carries SOS / patrol / report; ListTemplate has no host content-refresh
         // listener, so its Refresh slot (when Nearby is not shown) calls onContentRefresh().
@@ -278,6 +285,33 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     /**
+     * Push the anchor + pins the surface renderer draws, from the data already loaded here.
+     * The anchor is the same point the old host-map version centred (live fix, then server
+     * fix, then phone snapshot, then org centre). No-op poke when nothing drawable changed.
+     */
+    private fun publishMapState(data: Dashboard?, onPatrol: Boolean) {
+        val snap = snapshot
+        val snapPoint = if (snap?.lat != null && snap.lng != null) LatLngAcc(snap.lat, snap.lng, snap.accuracy) else null
+        val anchor = CarLogic.pickMapAnchor(lastFix, data?.me?.lastFix, snapPoint, data?.orgCenter)
+        val markers = mutableListOf<MapMarker>()
+        if (data != null) {
+            for (pin in data.sos) {
+                val lat = pin.lat
+                val lng = pin.lng
+                if (lat != null && lng != null) {
+                    markers.add(MapMarker(lat, lng, Severity.CRITICAL, isSos = true))
+                }
+            }
+            for (pin in data.incidents) {
+                markers.add(MapMarker(pin.lat, pin.lng, CarLogic.severityFor(pin.type)))
+            }
+        }
+        if (CarMapRuntime.state.update(anchor?.lat, anchor?.lng, markers, onPatrol)) {
+            CarMapRuntime.poke()
+        }
+    }
+
+    /**
      * The vertical map-overlay strip (top-right of the map, Maps-style), icon-only, max 4:
      * SOS, patrol sign-in/out, quick report, plus Nearby (when there is something nearby) or
      * Refresh. SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
@@ -316,6 +350,8 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         } else {
             strip.addAction(
                 CarUi.mapAction(carContext, R.drawable.ic_car_refresh, CarTheme.muted) {
+                    // Refresh also recenters the surface map (pan/zoom reset).
+                    CarMapRuntime.resetView()
                     onContentRefresh()
                 },
             )
