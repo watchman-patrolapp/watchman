@@ -406,7 +406,6 @@ export default function PrivacyPolicy() {
               OpenStreetMap Nominatim receives precise coordinates or a search address when the app
               looks up or reverse-geocodes a place (for example a chat location or an incident pin).
             </li>
-            <li>CARTO basemap tiles may be used on the live patrol map (IP address and map area).</li>
             <li>
               Esri (ArcGIS World Imagery) satellite tiles, used when you choose the satellite view
               while setting your home pin, receive your IP address and the map area you are viewing.

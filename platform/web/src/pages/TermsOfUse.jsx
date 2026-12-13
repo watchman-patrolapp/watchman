@@ -303,7 +303,7 @@ export default function TermsOfUse() {
         <section className="space-y-3" id="t11">
           <h3 className={headingClass}>11. Third-party services</h3>
           <p className={bodyClass}>
-            The Service relies on third parties, including Supabase, Vercel, Google (Firebase Cloud Messaging, Play, Android Auto), Sentry (if enabled), Resend, and map and weather providers (OpenStreetMap, CARTO, Esri, Photon, Open-Meteo). Their availability and terms are outside our control. The Privacy Policy lists them.
+            The Service relies on third parties, including Supabase, Vercel, Google (Firebase Cloud Messaging, Play, Android Auto), Sentry (if enabled), Resend, and map and weather providers (OpenStreetMap, Esri, Photon, Open-Meteo). Their availability and terms are outside our control. The Privacy Policy lists them.
           </p>
         </section>
 
