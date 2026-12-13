@@ -130,6 +130,7 @@ export function buildSosChatQueueItem({
 
 export function buildPendingSosQueueItem({
   localId,
+  clientId,
   user,
   organizationId,
   notes,
@@ -161,6 +162,9 @@ export function buildPendingSosQueueItem({
         organizationId: user?.organizationId || organizationId || null,
       },
       organizationId: organizationId || null,
+      // Preserved across reconnect replays so resident_send_sos dedupes on
+      // (resident_id, client_id) and a retry never creates a second SOS.
+      clientId: clientId || localId,
       notes: String(notes || ""),
       triggerType: triggerType || "hold",
       coords: coords || null,
@@ -170,6 +174,28 @@ export function buildPendingSosQueueItem({
 
 export function newSosLocalId(now = Date.now(), rand = Math.random()) {
   return `sos-${now}-${Math.floor(rand * 1e9).toString(16)}`;
+}
+
+/**
+ * Normalise a `resident_send_sos` RPC result. Both `sent` and `already_sent`
+ * (dedupe hit) mean the SOS is recorded with its patrol chat row, so both
+ * classify as a successful delivery; anything else is not recorded.
+ */
+export function shapeSosRpcResult(data, clientId) {
+  const status = typeof data?.status === "string" ? data.status : "";
+  const alertId = data?.alert_id || data?.sos_id || null;
+  const incidentId = data?.incident_id || null;
+  const recorded = (status === "sent" || status === "already_sent") && Boolean(alertId);
+  return {
+    ok: recorded,
+    alreadySent: status === "already_sent",
+    status: status || null,
+    alertId,
+    incidentId,
+    chatMessageId: data?.chat_message_id || null,
+    chatOk: recorded && data?.chat !== false,
+    clientId: clientId || data?.client_id || null,
+  };
 }
 
 /** Alt text for a nearby-threat photo. Uses the risk (type) and sighting (description). */

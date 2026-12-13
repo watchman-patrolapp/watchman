@@ -23,6 +23,7 @@ import {
   classifySosDelivery,
   initialSosSendState,
   isNavigatorOffline,
+  newSosLocalId,
   reduceSosSend,
 } from "../../utils/sosDelivery";
 import { refreshWidgets } from "../../geo/widgetBridge";
@@ -59,6 +60,10 @@ export default function ResidentSosControl({ user, organizationId, notes = "" })
   const userRef = useRef(user);
   const orgRef = useRef(organizationId);
   const chatArgsRef = useRef(null);
+  // One client_id per arm gesture: the atomic resident_send_sos RPC dedupes
+  // on it, and the offline queue preserves it so reconnect replays are
+  // idempotent instead of sending a second SOS.
+  const sosClientIdRef = useRef(null);
 
   notesRef.current = notes;
   userRef.current = user;
@@ -107,6 +112,7 @@ export default function ResidentSosControl({ user, organizationId, notes = "" })
           organizationId: currentOrg,
           notes: currentNotes,
           triggerType: "hold",
+          clientId: sosClientIdRef.current,
         });
         if (queued.ok) {
           setPendingLocalId(queued.localId);
@@ -125,6 +131,7 @@ export default function ResidentSosControl({ user, organizationId, notes = "" })
           organizationId: currentOrg,
           notes: currentNotes,
           triggerType: "hold",
+          clientId: sosClientIdRef.current,
         });
         const delivery = classifySosDelivery({ recorded: true, chatOk: result.chat?.ok === true });
         if (delivery === "success") {
@@ -207,6 +214,7 @@ export default function ResidentSosControl({ user, organizationId, notes = "" })
       return;
     }
     setRetryNote("");
+    sosClientIdRef.current = newSosLocalId();
     dispatch({ type: "arm" });
   };
 
