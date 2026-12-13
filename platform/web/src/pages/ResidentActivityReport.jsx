@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import {
-  Camera,
-  Car,
-  Check,
-  ChevronDown,
-  Eye,
-  Loader2,
-  LocateFixed,
-  Shapes,
-  Volume2,
-  X,
-} from "lucide-react";
+  FiCamera,
+  FiCheck,
+  FiChevronDown,
+  FiCrosshair,
+  FiEye,
+  FiLayers,
+  FiLoader,
+  FiTruck,
+  FiVolume2,
+  FiX,
+} from "react-icons/fi";
 import toast from "../utils/notify";
 import { useAuth } from "../auth/useAuth";
 import { supabase } from "../supabase/client";
@@ -32,10 +32,10 @@ import {
 } from "./residentActivityReportModel";
 
 const TILE_ICONS = {
-  eye: Eye,
-  car: Car,
-  volume: Volume2,
-  shapes: Shapes,
+  eye: FiEye,
+  car: FiTruck,
+  volume: FiVolume2,
+  shapes: FiLayers,
 };
 
 function isMissingIncidentColumnError(error) {
@@ -291,7 +291,7 @@ export default function ResidentActivityReport() {
                     >
                       {selected ? (
                         <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-white dark:bg-sky-400 dark:text-gray-900">
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <FiCheck className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
                       ) : null}
                       <Icon className="h-6 w-6" aria-hidden="true" />
@@ -329,9 +329,9 @@ export default function ResidentActivityReport() {
                 className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border-2 border-sky-600 bg-sky-600 px-3 text-sm font-semibold text-white disabled:opacity-60 dark:border-sky-400 dark:bg-sky-500 dark:text-gray-950"
               >
                 {locating ? (
-                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  <FiLoader className="h-5 w-5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <LocateFixed className="h-5 w-5" aria-hidden="true" />
+                  <FiCrosshair className="h-5 w-5" aria-hidden="true" />
                 )}
                 {locating ? "Locating…" : "Use my GPS"}
               </button>
@@ -385,7 +385,7 @@ export default function ResidentActivityReport() {
               htmlFor="resident-report-attachments"
               className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-400 bg-gray-50 px-3 text-sm font-semibold text-gray-800 dark:border-gray-500 dark:bg-gray-900 dark:text-gray-100"
             >
-              <Camera className="h-5 w-5" aria-hidden="true" />
+              <FiCamera className="h-5 w-5" aria-hidden="true" />
               Tap to attach photos / video
             </label>
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
@@ -415,7 +415,7 @@ export default function ResidentActivityReport() {
                         aria-label={`Remove ${file.name}`}
                         className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-gray-900/80 text-white"
                       >
-                        <X className="h-4 w-4" aria-hidden="true" />
+                        <FiX className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <span className="block truncate px-1 py-1 text-[11px] text-gray-600 dark:text-gray-300">{file.name}</span>
                     </li>
@@ -443,7 +443,7 @@ export default function ResidentActivityReport() {
                   {optionalCount}
                 </span>
               ) : null}
-              <ChevronDown
+              <FiChevronDown
                 className={`h-5 w-5 shrink-0 transition-transform ${optionalOpen ? "rotate-180" : ""}`}
                 aria-hidden="true"
               />
@@ -518,7 +518,7 @@ export default function ResidentActivityReport() {
           >
             {saving ? (
               <>
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Submitting…
+                <FiLoader className="h-5 w-5 animate-spin" aria-hidden="true" /> Submitting…
               </>
             ) : (
               "Submit activity report"
