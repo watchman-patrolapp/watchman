@@ -315,23 +315,27 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
      * The vertical map-overlay strip (top-right of the map, Maps-style), icon-only, max 4:
      * SOS, patrol sign-in/out, quick report, plus Nearby (when there is something nearby) or
      * Refresh. SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
-     * driving. The patrol button keeps its live state: exit icon + green tint on patrol,
-     * sign-in icon + primary tint off duty, both opening the existing confirm flows.
+     * driving. The patrol button is state-aware: sign-in icon + green tint off duty,
+     * exit icon + red tint on patrol, both opening the existing confirm flows. It is
+     * tint-only: the map strip allows at most one primary action (`ACTIONS_CONSTRAINTS_MAP`)
+     * and SOS holds that slot with its red background, so this button changes colour via
+     * its icon tint instead of a background.
      */
     private fun mapActionStrip(onPatrol: Boolean, showNearby: Boolean): ActionStrip {
         val patrol = if (onPatrol) {
-            CarUi.mapAction(carContext, R.drawable.ic_car_end_patrol, CarTheme.success) {
+            CarUi.mapAction(carContext, R.drawable.ic_car_end_patrol, CarTheme.sosRed) {
                 screenManager.push(EndPatrolConfirmScreen(carContext))
             }
         } else {
-            CarUi.mapAction(carContext, R.drawable.ic_car_check_in, CarTheme.primary) {
+            CarUi.mapAction(carContext, R.drawable.ic_car_check_in, CarTheme.goGreen) {
                 screenManager.push(CheckInScreen(carContext, null))
             }
         }
         val strip = ActionStrip.Builder()
-            // Red tint only: map-strip actions may not carry a background (see CarUi.mapAction).
+            // SOS is red: standard-red background + primary flag, untinted icon so the host
+            // draws its default (light) glyph on the red button (see CarUi.mapAction).
             .addAction(
-                CarUi.mapAction(carContext, R.drawable.ic_car_sos, CarTheme.sosAction) {
+                CarUi.mapAction(carContext, R.drawable.ic_car_sos, null, CarTheme.sosRed, primary = true) {
                     screenManager.push(SosConfirmScreen(carContext))
                 },
             )

@@ -78,7 +78,7 @@ class SosConfirmScreen(carContext: CarContext) : Screen(carContext) {
                 carContext.getString(R.string.car_sos_confirm_first),
                 sosIcon,
                 Action.BACK,
-                CarUi.action(carContext, R.string.car_send_sos, R.drawable.ic_car_sos, null, CarTheme.sosAction, primary = true) { firstTap() },
+                CarUi.action(carContext, R.string.car_send_sos, R.drawable.ic_car_sos, null, CarTheme.sosRed, primary = true) { firstTap() },
                 cancel,
             )
             State.Second -> CarUi.message(
@@ -86,7 +86,7 @@ class SosConfirmScreen(carContext: CarContext) : Screen(carContext) {
                 carContext.getString(R.string.car_sos_confirm_second),
                 sosIcon,
                 Action.BACK,
-                CarUi.action(carContext, R.string.car_confirm_sos, R.drawable.ic_car_sos, null, CarTheme.sosAction, primary = true) { secondTap() },
+                CarUi.action(carContext, R.string.car_confirm_sos, R.drawable.ic_car_sos, null, CarTheme.sosRed, primary = true) { secondTap() },
                 cancel,
             )
             is State.Failed -> CarUi.message(
