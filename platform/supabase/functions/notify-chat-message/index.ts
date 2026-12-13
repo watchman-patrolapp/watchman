@@ -21,6 +21,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { SignJWT, importPKCS8 } from 'https://esm.sh/jose@5.2.3'
 import { getServiceRoleKey, requireWebhookSecret } from '../_shared/auth.ts'
 import { isCriticalChatRecord } from '../_shared/chatNotify.ts'
+import { channelIdForChatMessage } from '../_shared/notificationChannels.ts'
 
 // G6: drop recipients who muted this kind (or are in quiet hours). Mandatory
 // kinds always pass server-side. Fail closed (throw) if the RPC errors so
@@ -368,6 +369,8 @@ Deno.serve(async (req) => {
           android: {
             priority: 'HIGH',
             notification: {
+              // Critical/SOS to watchman_sos (DND-bypassing), regular chat to watchman_chat.
+              channel_id: channelIdForChatMessage({ isCritical }),
               sound: 'default',
               icon: 'ic_notification',
               color: '#FFA532',

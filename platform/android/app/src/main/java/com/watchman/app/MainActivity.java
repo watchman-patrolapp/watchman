@@ -16,6 +16,9 @@ import com.watchman.app.widget.WidgetLinks;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // FCM pushes route by channel_id (watchman_sos / watchman_chat / watchman_general);
+        // channels must exist before any push arrives. Idempotent and no-op below Android O.
+        NotificationChannels.createAll(this);
         registerPlugin(WatchmanPatrolPlugin.class);
         registerPlugin(PlayIntegrityPlugin.class);
         // Remote WebView debugging follows the debuggable flag. Release builds
