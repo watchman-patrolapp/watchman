@@ -314,7 +314,7 @@ class CarMapRenderer(
                 // Full-frame lock every post (never a partial dirty rect): the background
                 // clear and all tiles land in the same buffer swap, so a posted frame is
                 // always complete and never spliced with the previous frame's pixels.
-                canvas = target.lockCanvas()
+                canvas = target.lockCanvas(null)
                 if (canvas != null) {
                     // Trust the locked canvas size over the cached surface size: a resize
                     // may have landed between the availability callback and this frame.
