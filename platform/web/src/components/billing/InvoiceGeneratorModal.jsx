@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { FaPrint, FaTimes } from "react-icons/fa";
 import {
   convertUsdToZar,
@@ -10,13 +11,9 @@ import {
 
 const PRINT_CSS = `
 @media print {
-  body * { visibility: hidden !important; }
-  #wm-invoice-sheet, #wm-invoice-sheet * { visibility: visible !important; }
-  #wm-invoice-sheet {
-    position: absolute !important; inset: 0 auto auto 0 !important;
-    width: 100% !important; max-width: none !important;
-    box-shadow: none !important; border: none !important; margin: 0 !important;
-  }
+  body > *:not(.wm-invoice-portal) { display: none !important; }
+  .wm-invoice-portal .wm-invoice-overlay { position: static !important; inset: auto !important; overflow: visible !important; background: none !important; padding: 0 !important; display: block !important; }
+  .wm-invoice-portal .wm-invoice-sheet { box-shadow: none !important; border: none !important; margin: 0 !important; max-width: none !important; width: 100% !important; }
   .wm-invoice-no-print { display: none !important; }
   @page { size: A4 portrait; margin: 12mm; }
 }`;
@@ -26,10 +23,15 @@ function fmtDate(iso) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("en-ZA", { year: "numeric", month: "short", day: "numeric" });
 }
+function localDateStr(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 function addDays(date, days) {
-  const d = new Date(date);
+  const d = date instanceof Date ? new Date(date) : new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return localDateStr(d);
 }
 
 /**
@@ -43,7 +45,7 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
   const [mode, setMode] = useState("invoice"); // invoice | receipt
   const [number, setNumber] = useState("");
   const [description, setDescription] = useState("");
-  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = useState(() => localDateStr());
   const [dueDate, setDueDate] = useState(() => addDays(new Date(), 14));
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("ZAR");
@@ -58,7 +60,7 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
     setDescription(
       `Watchman annual subscription — ${fee?.bandLabel ? `${fee.bandLabel} band, ` : ""}12 months (patrollers/staff billed; residents always free)`
     );
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(localDateStr());
     setDueDate(addDays(new Date(), 14));
   }, [open, org?.id, fee?.amount, fee?.currency]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -99,8 +101,9 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
 
   const inputCls = "w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-white";
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={isReceipt ? "Payment receipt" : "Invoice"}>
+  return createPortal(
+    <div className="wm-invoice-portal">
+    <div className="wm-invoice-overlay fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={isReceipt ? "Payment receipt" : "Invoice"}>
       <style>{PRINT_CSS}</style>
       <div className="w-full max-w-3xl space-y-3">
         <div className="wm-invoice-no-print flex flex-wrap items-center gap-2 rounded-xl bg-white dark:bg-gray-800 p-3 shadow">
@@ -148,7 +151,7 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
           </label>
         </div>
 
-        <div id="wm-invoice-sheet" className="rounded-xl bg-white p-6 text-gray-900 shadow sm:p-8">
+        <div id="wm-invoice-sheet" className="wm-invoice-sheet rounded-xl bg-white p-6 text-gray-900 shadow sm:p-8">
           <div className="flex items-start justify-between gap-4 border-b-2 border-teal-700 pb-4">
             <div>
               <p className="text-xl font-bold text-teal-800">WATCHMAN</p>
@@ -191,7 +194,7 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
             </tbody>
             <tfoot>
               <tr>
-                <td className="py-3 text-right font-medium">Total due ({currency})</td>
+                <td className="py-3 text-right font-medium">{isReceipt ? "Amount Paid" : "Total due"} ({currency})</td>
                 <td className="py-3 text-right text-base font-bold">{formatMoney(amt, currency)}</td>
               </tr>
             </tfoot>
@@ -222,5 +225,7 @@ export default function InvoiceGeneratorModal({ open, onClose, org, fee, catalog
         </div>
       </div>
     </div>
+    </div>,
+    document.body
   );
 }

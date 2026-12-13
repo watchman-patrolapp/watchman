@@ -24,7 +24,7 @@ export default function ReadOnlyBillingModal({ open, onClose, orgName }) {
           </button>
         </div>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          Your organisation&apos;s subscription needs renewal to restore editing. Nothing about personal safety changes.
+          This is a renewal notice: your organisation&apos;s subscription is due for renewal, and admin tools may be paused until it is renewed. Nothing about personal safety changes — residents and SOS always remain 100% free and active.
         </p>
 
         <div className="mt-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-4">
@@ -40,13 +40,13 @@ export default function ReadOnlyBillingModal({ open, onClose, orgName }) {
 
         <div className="mt-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 p-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
-            <FaPauseCircle aria-hidden /> Paused until renewed
+            <FaPauseCircle aria-hidden /> Due for renewal
           </h3>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900/90 dark:text-amber-100/90">
-            <li>New area broadcasts</li>
-            <li>Equipment edits</li>
-            <li>Analytics exports</li>
-            <li>New invites</li>
+            <li>New area broadcasts (may be paused until renewed)</li>
+            <li>Equipment edits (may be paused until renewed)</li>
+            <li>Analytics exports (may be paused until renewed)</li>
+            <li>New invites (may be paused until renewed)</li>
           </ul>
         </div>
 

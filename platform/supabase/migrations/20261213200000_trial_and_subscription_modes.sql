@@ -87,7 +87,7 @@ CREATE INDEX IF NOT EXISTS billing_audit_log_org_created_idx
   ON public.billing_audit_log (organization_id, created_at DESC);
 
 ALTER TABLE public.billing_audit_log ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.billing_audit_log FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.billing_audit_log FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON TABLE public.billing_audit_log TO authenticated;
 GRANT ALL ON TABLE public.billing_audit_log TO service_role;
 
@@ -112,6 +112,40 @@ UPDATE public.organizations
    AND is_free_sponsored = false;
 
 -- ---------------------------------------------------------------------------
+-- New-org trial defaults: pending non-sponsored orgs start a trial on insert
+-- (defense-in-depth with the created_at fallback in get_org_billing_entitlement).
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.organizations_trial_defaults()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $fn$
+DECLARE
+  v_trial_months integer := 6;
+BEGIN
+  IF coalesce(NEW.is_free_sponsored, false) = false
+     AND coalesce(NEW.annual_fee_status, 'pending') = 'pending' THEN
+    SELECT coalesce(c.trial_months, 6) INTO v_trial_months
+      FROM public.platform_billing_catalog c WHERE c.id = 'default';
+    IF v_trial_months IS NULL THEN v_trial_months := 6; END IF;
+    NEW.trial_started_at := coalesce(NEW.trial_started_at, now());
+    NEW.trial_ends_at := coalesce(
+      NEW.trial_ends_at,
+      NEW.trial_started_at + make_interval(months => v_trial_months)
+    );
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION public.organizations_trial_defaults() FROM PUBLIC, anon;
+
+DROP TRIGGER IF EXISTS organizations_trial_defaults ON public.organizations;
+CREATE TRIGGER organizations_trial_defaults
+  BEFORE INSERT ON public.organizations
+  FOR EACH ROW EXECUTE FUNCTION public.organizations_trial_defaults();
+
+-- ---------------------------------------------------------------------------
 -- get_org_billing_entitlement
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.get_org_billing_entitlement(p_org_id uuid)
@@ -124,11 +158,15 @@ AS $fn$
 DECLARE
   v_org public.organizations%ROWTYPE;
   v_grace_days integer := 14;
+  v_trial_months integer := 6;
+  v_trial_ends timestamptz;
   v_state text;
   v_effective_expiry timestamptz;
   v_effective_grace_end timestamptz;
   v_days_remaining integer;
   v_is_admin boolean := false;
+  v_is_staff boolean := false;
+  v_is_member boolean := false;
   v_uid uuid := auth.uid();
 BEGIN
   IF p_org_id IS NULL THEN
@@ -150,11 +188,39 @@ BEGIN
     );
   END IF;
 
-  SELECT coalesce(c.grace_days, 14) INTO v_grace_days
+  SELECT coalesce(c.grace_days, 14), coalesce(c.trial_months, 6)
+    INTO v_grace_days, v_trial_months
     FROM public.platform_billing_catalog c WHERE c.id = 'default';
   IF v_grace_days IS NULL THEN v_grace_days := 14; END IF;
+  IF v_trial_months IS NULL THEN v_trial_months := 6; END IF;
 
-  v_is_admin := public.is_platform_staff() OR public.is_global_app_staff();
+  -- IDOR guard: caller must be platform/global staff or belong to this org
+  -- (active membership row, or users.organization_id). Everyone else gets a
+  -- neutral safe default with no org state or dates leaked.
+  v_is_staff := public.is_platform_staff() OR public.is_global_app_staff();
+  IF NOT v_is_staff AND v_uid IS NOT NULL THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public.organization_members m
+       WHERE m.organization_id = p_org_id
+         AND m.user_id::text = v_uid::text
+         AND m.status = 'active'
+    ) OR EXISTS (
+      SELECT 1 FROM public.users u
+       WHERE u.id::text = v_uid::text
+         AND u.organization_id = p_org_id
+    ) INTO v_is_member;
+  END IF;
+  IF NOT v_is_staff AND NOT v_is_member THEN
+    RETURN jsonb_build_object(
+      'billing_state', 'active', 'is_writable', true,
+      'is_free_sponsored', false, 'trial_ends_at', null,
+      'paid_until', null, 'grace_ends_at', null,
+      'days_remaining', null, 'show_banner', false,
+      'is_org_admin', false
+    );
+  END IF;
+
+  v_is_admin := v_is_staff;
   IF NOT v_is_admin AND v_uid IS NOT NULL THEN
     SELECT EXISTS (
       SELECT 1 FROM public.organization_members m
@@ -173,7 +239,14 @@ BEGIN
     ) INTO v_is_admin;
   END IF;
 
-  v_effective_expiry := GREATEST(v_org.subscription_expires_at, v_org.trial_ends_at);
+  -- Fall back to created_at + trial months so SQL and JS always agree, even
+  -- for orgs created before the insert trigger existed.
+  v_trial_ends := coalesce(
+    v_org.trial_ends_at,
+    CASE WHEN v_org.created_at IS NULL THEN NULL
+         ELSE v_org.created_at + make_interval(months => v_trial_months) END
+  );
+  v_effective_expiry := GREATEST(v_org.subscription_expires_at, v_trial_ends);
   v_effective_grace_end := coalesce(
     v_org.grace_ends_at,
     CASE WHEN v_effective_expiry IS NULL THEN NULL
@@ -185,7 +258,7 @@ BEGIN
   ELSIF v_org.annual_fee_status IN ('paid', 'waived')
         AND (v_org.subscription_expires_at IS NULL OR v_org.subscription_expires_at > now()) THEN
     v_state := 'active';
-  ELSIF v_org.trial_ends_at IS NOT NULL AND v_org.trial_ends_at > now() THEN
+  ELSIF v_trial_ends IS NOT NULL AND v_trial_ends > now() THEN
     v_state := 'trial';
   ELSIF v_effective_expiry IS NOT NULL AND v_effective_expiry <= now()
         AND v_effective_grace_end IS NOT NULL AND now() <= v_effective_grace_end THEN
@@ -199,7 +272,7 @@ BEGIN
                                ELSE greatest(0, ceil(extract(epoch FROM (v_org.sponsored_until - now())) / 86400)::integer) END
     WHEN 'active' THEN CASE WHEN v_org.subscription_expires_at IS NULL THEN NULL
                             ELSE greatest(0, ceil(extract(epoch FROM (v_org.subscription_expires_at - now())) / 86400)::integer) END
-    WHEN 'trial' THEN greatest(0, ceil(extract(epoch FROM (v_org.trial_ends_at - now())) / 86400)::integer)
+    WHEN 'trial' THEN greatest(0, ceil(extract(epoch FROM (v_trial_ends - now())) / 86400)::integer)
     WHEN 'grace' THEN greatest(0, ceil(extract(epoch FROM (v_effective_grace_end - now())) / 86400)::integer)
     ELSE 0
   END;
@@ -208,10 +281,11 @@ BEGIN
     'billing_state', v_state,
     'is_writable', (v_state <> 'expired_readonly'),
     'is_free_sponsored', coalesce(v_org.is_free_sponsored, false),
-    'trial_ends_at', v_org.trial_ends_at,
-    'paid_until', v_org.subscription_expires_at,
-    'grace_ends_at', v_effective_grace_end,
-    'days_remaining', v_days_remaining,
+    -- Billing dates are only exposed to org admins and platform/global staff.
+    'trial_ends_at', CASE WHEN v_is_admin THEN v_trial_ends ELSE NULL END,
+    'paid_until', CASE WHEN v_is_admin THEN v_org.subscription_expires_at ELSE NULL END,
+    'grace_ends_at', CASE WHEN v_is_admin THEN v_effective_grace_end ELSE NULL END,
+    'days_remaining', CASE WHEN v_is_admin THEN v_days_remaining ELSE NULL END,
     'show_banner', (
       v_is_admin
       AND (v_state IN ('grace', 'expired_readonly')
@@ -271,6 +345,10 @@ DECLARE
   v_currency text;
   v_method text;
   v_period_months integer;
+  v_months integer;
+  v_days integer;
+  v_raw text;
+  v_new_free boolean;
   v_expires_at timestamptz;
   v_result jsonb := '{}'::jsonb;
 BEGIN
@@ -293,22 +371,45 @@ BEGIN
   IF v_rate IS NULL OR v_rate <= 0 THEN v_rate := 18.0000; END IF;
 
   IF v_action = 'toggle_free' THEN
+    v_new_free := coalesce((v_payload ->> 'is_free_sponsored')::boolean, true);
     UPDATE public.organizations SET
-      is_free_sponsored = coalesce((v_payload ->> 'is_free_sponsored')::boolean, true),
-      sponsored_note = coalesce(v_payload ->> 'sponsored_note', sponsored_note),
+      is_free_sponsored = v_new_free,
+      -- Explicit ""/null clears the note; absent key preserves it.
+      sponsored_note = CASE WHEN v_payload ? 'sponsored_note'
+                            THEN nullif(v_payload ->> 'sponsored_note', '')
+                            ELSE sponsored_note END,
+      -- Toggling ON without an end date clears any stale sponsored_until so
+      -- an expired date can never silently block sponsorship.
       sponsored_until = CASE WHEN v_payload ? 'sponsored_until'
                              THEN nullif(v_payload ->> 'sponsored_until', '')::timestamptz
+                             WHEN v_new_free THEN NULL
                              ELSE sponsored_until END
      WHERE id = p_org_id;
 
   ELSIF v_action = 'extend_trial' THEN
+    v_raw := v_payload ->> 'months';
+    IF v_raw IS NOT NULL AND v_raw !~ '^-?\d+$' THEN
+      RAISE EXCEPTION 'invalid months' USING ERRCODE = '22023';
+    END IF;
+    v_months := coalesce(nullif(v_raw, '')::integer, 0);
+    v_raw := v_payload ->> 'days';
+    IF v_raw IS NOT NULL AND v_raw !~ '^-?\d+$' THEN
+      RAISE EXCEPTION 'invalid days' USING ERRCODE = '22023';
+    END IF;
+    v_days := coalesce(nullif(v_raw, '')::integer, 0);
+    IF v_months < 0 OR v_months > 60 THEN
+      RAISE EXCEPTION 'months must be between 0 and 60' USING ERRCODE = '22023';
+    END IF;
+    IF v_days < 0 OR v_days > 1825 THEN
+      RAISE EXCEPTION 'days must be between 0 and 1825' USING ERRCODE = '22023';
+    END IF;
+    IF v_months = 0 AND v_days = 0 THEN
+      RAISE EXCEPTION 'extend_trial requires months or days greater than 0' USING ERRCODE = '22023';
+    END IF;
     UPDATE public.organizations SET
       trial_started_at = coalesce(trial_started_at, now()),
       trial_ends_at = GREATEST(now(), coalesce(trial_ends_at, now()))
-        + make_interval(months => coalesce(nullif(v_payload ->> 'months', '')::integer, 0),
-                        days   => coalesce(nullif(v_payload ->> 'days', '')::integer, 0))
-          + CASE WHEN coalesce(nullif(v_payload ->> 'months', ''), nullif(v_payload ->> 'days', '')) IS NULL
-                 THEN interval '6 months' ELSE interval '0' END,
+        + make_interval(months => v_months, days => v_days),
       grace_ends_at = NULL
      WHERE id = p_org_id;
 
@@ -316,6 +417,18 @@ BEGIN
     v_currency := upper(coalesce(nullif(v_payload ->> 'billing_currency', ''), v_org.billing_currency, 'ZAR'));
     IF v_currency NOT IN ('ZAR', 'USD') THEN
       RAISE EXCEPTION 'invalid billing_currency' USING ERRCODE = '22023';
+    END IF;
+    -- Provided (non-null) overrides must be clean non-negative integers;
+    -- an explicit null/"" clears the override back to the band rate.
+    IF v_payload ? 'annual_fee_zar' AND nullif(v_payload ->> 'annual_fee_zar', '') IS NOT NULL THEN
+      IF (v_payload ->> 'annual_fee_zar') !~ '^-?\d+$' OR (v_payload ->> 'annual_fee_zar')::integer < 0 THEN
+        RAISE EXCEPTION 'annual_fee_zar must be a non-negative integer' USING ERRCODE = '22023';
+      END IF;
+    END IF;
+    IF v_payload ? 'annual_fee_usd' AND nullif(v_payload ->> 'annual_fee_usd', '') IS NOT NULL THEN
+      IF (v_payload ->> 'annual_fee_usd') !~ '^-?\d+$' OR (v_payload ->> 'annual_fee_usd')::integer < 0 THEN
+        RAISE EXCEPTION 'annual_fee_usd must be a non-negative integer' USING ERRCODE = '22023';
+      END IF;
     END IF;
     UPDATE public.organizations SET
       annual_fee_zar = CASE WHEN v_payload ? 'annual_fee_zar'
@@ -339,6 +452,14 @@ BEGIN
     IF v_currency NOT IN ('ZAR', 'USD') THEN
       RAISE EXCEPTION 'invalid currency' USING ERRCODE = '22023';
     END IF;
+    IF nullif(v_payload ->> 'amount_zar', '') IS NOT NULL
+       AND (v_payload ->> 'amount_zar') !~ '^-?\d+(\.\d+)?$' THEN
+      RAISE EXCEPTION 'invalid amount_zar' USING ERRCODE = '22023';
+    END IF;
+    IF nullif(v_payload ->> 'amount_usd', '') IS NOT NULL
+       AND (v_payload ->> 'amount_usd') !~ '^-?\d+(\.\d+)?$' THEN
+      RAISE EXCEPTION 'invalid amount_usd' USING ERRCODE = '22023';
+    END IF;
     v_amount_zar := nullif(v_payload ->> 'amount_zar', '')::numeric;
     v_amount_usd := nullif(v_payload ->> 'amount_usd', '')::numeric;
     IF v_amount_usd IS NULL AND v_amount_zar IS NOT NULL THEN
@@ -351,8 +472,21 @@ BEGIN
       v_amount_zar := coalesce(v_org.annual_fee_zar, 0)::numeric;
       v_amount_usd := round(v_amount_zar / v_rate, 2);
     END IF;
-    v_period_months := coalesce(nullif(v_payload ->> 'period_months', '')::integer, 12);
-    IF v_period_months < 1 THEN v_period_months := 12; END IF;
+    IF v_amount_zar IS NULL OR v_amount_zar <= 0 THEN
+      RAISE EXCEPTION 'amount_zar must be greater than 0' USING ERRCODE = '22023';
+    END IF;
+    IF (v_currency = 'USD' OR nullif(v_payload ->> 'amount_usd', '') IS NOT NULL)
+       AND (v_amount_usd IS NULL OR v_amount_usd <= 0) THEN
+      RAISE EXCEPTION 'amount_usd must be greater than 0' USING ERRCODE = '22023';
+    END IF;
+    v_raw := v_payload ->> 'period_months';
+    IF v_raw IS NOT NULL AND nullif(v_raw, '') IS NOT NULL AND v_raw !~ '^-?\d+$' THEN
+      RAISE EXCEPTION 'invalid period_months' USING ERRCODE = '22023';
+    END IF;
+    v_period_months := coalesce(nullif(v_raw, '')::integer, 12);
+    IF v_period_months < 1 OR v_period_months > 60 THEN
+      RAISE EXCEPTION 'period_months must be between 1 and 60' USING ERRCODE = '22023';
+    END IF;
     v_expires_at := now() + make_interval(months => v_period_months);
 
     INSERT INTO public.subscriptions (

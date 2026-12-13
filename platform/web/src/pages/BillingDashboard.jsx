@@ -33,12 +33,12 @@ const FILTERS = [
   { key: "sponsored", label: "Free / Sponsored" },
 ];
 
-function statusPill(state) {
+function statusPill(state, trialMonths = 6) {
   const d = state.days_remaining;
   switch (state.billing_state) {
     case "sponsored": return { text: "Free / Sponsored", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" };
     case "active": return { text: "Active · Paid", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" };
-    case "trial": return { text: `6-Mo Trial · ${d ?? "—"}d left`, cls: "bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200" };
+    case "trial": return { text: `${trialMonths}-Mo Trial · ${d ?? "—"}d left`, cls: "bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200" };
     case "grace": return { text: `Grace · ${d ?? "—"}d left`, cls: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" };
     default: return { text: "Read-Only", cls: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200" };
   }
@@ -82,7 +82,7 @@ export default function BillingDashboard() {
     if (!allowed) { setLoading(false); return; }
     setLoading(true);
     try {
-      const full = "id,name,type,status,created_at,annual_fee_status,subscription_tier,annual_fee_zar,annual_fee_usd,billing_currency,is_free_sponsored,sponsored_note,sponsored_until,trial_started_at,trial_ends_at,grace_ends_at,subscription_expires_at,city_id,country_iso2,country";
+      const full = "id,name,type,status,created_at,annual_fee_status,subscription_tier,annual_fee_zar,annual_fee_usd,billing_currency,is_free_sponsored,sponsored_note,sponsored_until,trial_started_at,trial_ends_at,grace_ends_at,subscription_expires_at,city_id";
       let orgResult = await supabase.from("organizations").select(full)
         .in("type", ["nw_group", "security_company"]).order("name", { ascending: true });
       if (orgResult.error) {
@@ -122,8 +122,8 @@ export default function BillingDashboard() {
       ...org,
       _patrollerCount: billableCounts[org.id] || 0,
       _residentCount: residentCounts[org.id] || 0,
-      _countryIso2: org.country_iso2 || city?.country_iso2 || org.settings_json?.country_iso2 || null,
-      _countryName: org.country || city?.country || null,
+      _countryIso2: city?.country_iso2 || null,
+      _countryName: city?.country || null,
     };
   }
 
@@ -143,7 +143,9 @@ export default function BillingDashboard() {
     const c = { total: tabRows.length, trial: 0, active: 0, grace: 0, readonly: 0, sponsored: 0, residents: 0, annual: 0 };
     for (const r of tabRows) {
       c.residents += r.org._residentCount;
-      c.annual += currency === "USD" ? r.fee.usd : r.fee.zar;
+      if (!["sponsored", "expired_readonly"].includes(r.state.billing_state)) {
+        c.annual += currency === "USD" ? r.fee.usd : r.fee.zar;
+      }
       if (r.state.billing_state === "trial") c.trial++;
       else if (r.state.billing_state === "active") c.active++;
       else if (r.state.billing_state === "grace") c.grace++;
@@ -165,9 +167,14 @@ export default function BillingDashboard() {
       return data;
     } catch (err) {
       console.error(err);
-      toast.error(err.message?.includes("admin_manage_org_billing") || err.message?.includes("function")
-        ? "Billing RPC unavailable — apply migration 20261213200000_trial_and_subscription_modes.sql first."
-        : err.message || "Could not save. Please try again.");
+      const msg = err.message || "";
+      if (/insufficient_privilege|permission|42501/i.test(msg)) {
+        toast.error("You don't have permission to manage billing — platform/global staff only.");
+      } else if (msg.includes("admin_manage_org_billing") || /function.*does not exist|schema cache|PGRST202/i.test(msg)) {
+        toast.error("Billing RPC unavailable — apply migration 20261213200000_trial_and_subscription_modes.sql first.");
+      } else {
+        toast.error(msg || "Could not save. Please try again.");
+      }
       return null;
     } finally {
       setBusyOrgId(null);
@@ -307,7 +314,7 @@ export default function BillingDashboard() {
           <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 font-medium text-emerald-800 dark:text-emerald-200">
             Residents: Always Free ({kpis.residents.toLocaleString()})
           </span>
-          <span>Annual fee total ({currency}): <strong>{formatMoney(kpis.annual, currency)}</strong></span>
+          <span>Annual fee total ({currency}, excl. sponsored/read-only): <strong>{formatMoney(kpis.annual, currency)}</strong></span>
           <span>· {activeTab.label} bands: {bands.map((b) => `${b.label} (${b.max_patrollers == null ? "∞" : `up to ${b.max_patrollers}`}) ${formatMoney(currency === "USD" ? b.usd : b.zar, currency)}`).join(" · ")}</span>
         </div>
 
@@ -343,7 +350,7 @@ export default function BillingDashboard() {
               </thead>
               <tbody>
                 {filtered.map(({ org, fee, state }) => {
-                  const pill = statusPill(state);
+                  const pill = statusPill(state, catalog.trial_months);
                   const busy = busyOrgId === org.id;
                   return (
                     <tr key={org.id} className="border-b border-gray-100 dark:border-gray-700/60 align-top">
@@ -373,7 +380,7 @@ export default function BillingDashboard() {
                       <td className="px-4 py-3 text-gray-700 dark:text-gray-200">
                         <span className="font-medium">{formatMoney(currency === "USD" ? fee.usd : fee.zar, currency)}/year</span>
                         <button type="button" disabled={busy} onClick={() => openCustom(org)} className="ml-2 text-xs font-medium text-teal-700 dark:text-teal-300 underline">
-                          {fee.isCustom ? "Custom Price" : "Custom Price"}
+                          {fee.isCustom ? "Edit Custom Price" : "Custom Price"}
                         </button>
                         <span className="block text-xs text-gray-500 dark:text-gray-400">
                           {formatMoney(fee.zar, "ZAR")} · {formatMoney(fee.usd, "USD")}{fee.isCustom ? " · custom" : " · band rate"}

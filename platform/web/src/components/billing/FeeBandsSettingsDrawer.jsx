@@ -3,8 +3,26 @@ import { FaTimes } from "react-icons/fa";
 import { normalizeBillingCatalog } from "../../utils/organizationBilling";
 
 /** Settings drawer: separate NW + Security fee bands, trial/grace/rate, issuer details. */
+/** Ascending cutoffs; only the last band may be null (unlimited/"Large"). */
+export function validateFeeBands(bands, label) {
+  let prev = -1;
+  for (let i = 0; i < bands.length; i++) {
+    const max = bands[i].max_patrollers;
+    if (max == null || max === "") {
+      if (i !== bands.length - 1) return `${label}: only the last band may be unlimited (blank max patrollers).`;
+      return null;
+    }
+    const n = Number(max);
+    if (!Number.isFinite(n) || n < 0) return `${label}: max patrollers must be 0 or more.`;
+    if (n <= prev) return `${label}: max patrollers must be in ascending order.`;
+    prev = n;
+  }
+  return null;
+}
+
 export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave, busy }) {
   const [form, setForm] = useState(() => normalizeBillingCatalog(catalog));
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (open) setForm(normalizeBillingCatalog(catalog));
@@ -53,6 +71,14 @@ export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave,
 
   async function submit(e) {
     e.preventDefault();
+    const bandError =
+      validateFeeBands(form.nw_fee_bands, "Neighbourhood Watch bands") ||
+      validateFeeBands(form.security_fee_bands, "Security Company bands");
+    if (bandError) {
+      setError(bandError);
+      return;
+    }
+    setError("");
     await onSave?.(normalizeBillingCatalog({
       ...form,
       trial_months: Number(form.trial_months) || 0,
@@ -111,6 +137,9 @@ export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave,
           </div>
         </fieldset>
 
+        {error ? (
+          <p role="alert" className="mt-4 rounded-lg bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-200">{error}</p>
+        ) : null}
         <div className="mt-6 flex gap-2">
           <button type="submit" disabled={busy} className="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
             {busy ? "Saving…" : "Save settings"}

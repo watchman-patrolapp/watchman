@@ -57,7 +57,7 @@ test("custom fee overrides win in both currencies", () => {
   assert.equal(fee.isCustom, true);
   assert.equal(fee.amount, 100);
   assert.equal(fee.currency, "USD");
-  assert.equal(fee.zar, 5000);
+  assert.equal(fee.zar, 1800); // derived from USD override (100 × R18), not band ZAR
   const zarFee = effectiveAnnualFee({ type: "nw_group", billing_currency: "ZAR" }, 3);
   assert.equal(zarFee.amount, 2500);
   assert.equal(zarFee.usd, 140);
@@ -117,7 +117,16 @@ test("subscription view exposes ZAR+USD amounts and writable flag", () => {
   assert.match(sponsored.badge, /Sponsored/);
 });
 
-test("invoice numbers are WM-YYYY-NNN", () => {
+test("invoice numbers are WM-YYYY-NNN (sequenced) or date+time suffixed (default)", () => {
   assert.equal(invoiceNumberFor(new Date("2026-12-13T00:00:00"), 7), "WM-2026-007");
-  assert.match(invoiceNumberFor(new Date()), /^WM-\d{4}-\d{3}$/);
+  assert.match(invoiceNumberFor(new Date()), /^WM-\d{4}-\d{4}-\d{6}$/);
+  const a = invoiceNumberFor(new Date("2026-12-13T10:00:00"));
+  const b = invoiceNumberFor(new Date("2026-12-13T10:00:01"));
+  assert.notEqual(a, b);
+});
+
+test("USD-only custom override derives ZAR via exchange rate", () => {
+  const fee = effectiveAnnualFee({ type: "nw_group", annual_fee_usd: 100, billing_currency: "USD" }, 50);
+  assert.equal(fee.zar, 1800); // 100 * R18, not the Large band ZAR
+  assert.equal(fee.usd, 100);
 });

@@ -14,6 +14,7 @@ export default function RecordPaymentModal({ open, onClose, org, fee, catalog, o
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [periodMonths, setPeriodMonths] = useState(12);
+  const [usdManual, setUsdManual] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -23,15 +24,21 @@ export default function RecordPaymentModal({ open, onClose, org, fee, catalog, o
     setInvoiceNumber("");
     setNotes("");
     setPeriodMonths(12);
+    setUsdManual(false);
   }, [open, org?.id, fee?.zar, fee?.usd]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open || !org) return null;
 
+  // Once the user types a USD amount themselves (e.g. 139.99), editing ZAR
+  // must not overwrite/round it — preserve their exact decimal USD input.
   function onZar(v) {
     setZar(v);
-    if (v !== "" && Number.isFinite(Number(v))) setUsd(String(convertZarToUsd(Number(v), rates)));
+    if (!usdManual && v !== "" && Number.isFinite(Number(v))) {
+      setUsd((Number(v) / rates.usd_exchange_rate).toFixed(2));
+    }
   }
   function onUsd(v) {
+    setUsdManual(true);
     setUsd(v);
     if (v !== "" && Number.isFinite(Number(v))) setZar(String(convertUsdToZar(Number(v), rates)));
   }

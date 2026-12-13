@@ -13,6 +13,7 @@ const ids = {
   resident: "b0000000-0000-4000-8000-000000000001",
   patroller: "b0000000-0000-4000-8000-000000000002",
   nwAdmin: "b0000000-0000-4000-8000-000000000003",
+  orgAAdmin: "b0000000-0000-4000-8000-000000000004",
   globalAdmin: "c0000000-0000-4000-8000-000000000001",
   platformStaff: "c0000000-0000-4000-8000-000000000003",
   sponsoredOrg: "d0000000-0000-4000-8000-000000000001",
@@ -32,7 +33,7 @@ CREATE SCHEMA auth;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
-CREATE TABLE public.users (id uuid PRIMARY KEY, role text, platform_role text);
+CREATE TABLE public.users (id uuid PRIMARY KEY, role text, platform_role text, organization_id uuid);
 CREATE OR REPLACE FUNCTION public.is_global_app_staff() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM public.users u WHERE u.id::text = auth.uid()::text
@@ -73,12 +74,13 @@ GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 // pendingOrg exercises the safe backfill (trial_started_at NULL + pending).
 const seedSql = `
 INSERT INTO auth.users (id) VALUES
-  ('${ids.resident}'),('${ids.patroller}'),('${ids.nwAdmin}'),
+  ('${ids.resident}'),('${ids.patroller}'),('${ids.nwAdmin}'),('${ids.orgAAdmin}'),
   ('${ids.globalAdmin}'),('${ids.platformStaff}');
 INSERT INTO public.users (id, role, platform_role) VALUES
   ('${ids.resident}','resident','none'),
   ('${ids.patroller}','patroller','none'),
   ('${ids.nwAdmin}','nw_admin','none'),
+  ('${ids.orgAAdmin}','nw_admin','none'),
   ('${ids.globalAdmin}','admin','none'),
   ('${ids.platformStaff}','resident','platform_support');
 INSERT INTO public.platform_billing_catalog (id, trial_months) VALUES ('default', 2);
@@ -94,7 +96,13 @@ INSERT INTO public.organization_members (organization_id, user_id, member_role) 
   ('${ids.trialSoonOrg}','${ids.nwAdmin}','nw_admin'),
   ('${ids.trialSoonOrg}','${ids.resident}','resident'),
   ('${ids.trialSoonOrg}','${ids.patroller}','patroller'),
-  ('${ids.graceOrg}','${ids.nwAdmin}','nw_admin');
+  ('${ids.graceOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.sponsoredOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.trialOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.activeOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.expiredOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.pendingOrg}','${ids.nwAdmin}','nw_admin'),
+  ('${ids.sponsoredOrg}','${ids.orgAAdmin}','nw_admin');
 `;
 
 const postSeedSql = `
@@ -243,6 +251,76 @@ const actions = audit.rows.map((r) => r.action);
 check("audit log has toggle_free/extend_trial/set_fee_override/record_payment/log_invoice",
   ["toggle_free", "extend_trial", "set_fee_override", "record_payment", "log_invoice"].every((a) => actions.includes(a)),
   actions.join(","));
+
+// --- Regression: IDOR — Org A admin must not read Org B billing state/dates.
+const idor = await asRole(ids.orgAAdmin, "authenticated",
+  "SELECT public.get_org_billing_entitlement($1) AS e", [ids.expiredOrg]);
+check("IDOR: Org A admin gets neutral default for Org B",
+  idor.rows[0].e.billing_state === "active" && idor.rows[0].e.is_writable === true && idor.rows[0].e.show_banner === false);
+check("IDOR: no Org B dates leaked",
+  idor.rows[0].e.trial_ends_at === null && idor.rows[0].e.paid_until === null && idor.rows[0].e.grace_ends_at === null && idor.rows[0].e.days_remaining === null);
+const idorWritable = await asRole(ids.orgAAdmin, "authenticated",
+  "SELECT public.org_is_billing_writable($1) AS w", [ids.expiredOrg]);
+check("IDOR: org_is_billing_writable(Org B) safely true for outsider", idorWritable.rows[0].w === true);
+// Regular (non-admin) member of the org sees state but NO billing dates.
+const memberView = await asRole(ids.resident, "authenticated",
+  "SELECT public.get_org_billing_entitlement($1) AS e", [ids.trialSoonOrg]);
+check("resident member sees no billing dates", memberView.rows[0].e.trial_ends_at === null && memberView.rows[0].e.paid_until === null && memberView.rows[0].e.show_banner === false);
+
+// --- Regression: fresh org starts in trial (insert trigger + created_at fallback).
+const freshId = "d0000000-0000-4000-8000-000000000099";
+await db.query("INSERT INTO public.organizations (id, name) VALUES ($1,'Fresh NHW')", [freshId]);
+const freshRow = await db.query("SELECT trial_started_at IS NOT NULL AS s, trial_ends_at > now() AS f FROM public.organizations WHERE id=$1", [freshId]);
+check("insert trigger defaults trial window for new org", freshRow.rows[0].s && freshRow.rows[0].f);
+const freshEnt = await asRole(ids.globalAdmin, "authenticated",
+  "SELECT public.get_org_billing_entitlement($1) AS e", [freshId]);
+check("fresh org starts in 'trial'", freshEnt.rows[0].e.billing_state === "trial");
+check("fresh org is_writable + no banner", freshEnt.rows[0].e.is_writable === true && freshEnt.rows[0].e.show_banner === false);
+// Even with trial columns nulled (pre-trigger rows), created_at fallback keeps it in trial.
+await db.query("UPDATE public.organizations SET trial_started_at=NULL, trial_ends_at=NULL WHERE id=$1", [freshId]);
+const fallbackEnt = await asRole(ids.globalAdmin, "authenticated",
+  "SELECT public.get_org_billing_entitlement($1) AS e", [freshId]);
+check("created_at fallback keeps fresh org in 'trial'", fallbackEnt.rows[0].e.billing_state === "trial" && fallbackEnt.rows[0].e.is_writable === true);
+
+// --- Regression: invalid billing inputs raise 22023 cleanly.
+async function expect22023(label, org, action, payload) {
+  let code = null; let message = "";
+  try {
+    await asRole(ids.globalAdmin, "authenticated",
+      "SELECT public.admin_manage_org_billing($1,$2,$3::jsonb)", [org, action, JSON.stringify(payload)]);
+  } catch (err) {
+    code = err.code ?? null;
+    message = String(err.message || err);
+  }
+  check(`${label} raises 22023`, code === "22023" || /22023/.test(message), `code=${code} msg=${message.slice(0, 120)}`);
+}
+await expect22023("record_payment amount_zar=-100", ids.trialOrg, "record_payment", { amount_zar: -100, payment_method: "eft" });
+await expect22023("record_payment amount_zar=0", ids.trialOrg, "record_payment", { amount_zar: 0, payment_method: "eft" });
+await expect22023("record_payment period_months=-3", ids.trialOrg, "record_payment", { amount_zar: 100, period_months: -3 });
+await expect22023("record_payment period_months=999", ids.trialOrg, "record_payment", { amount_zar: 100, period_months: 999 });
+await expect22023("extend_trial months=-12", ids.trialOrg, "extend_trial", { months: -12 });
+await expect22023("extend_trial months=0 days=0", ids.trialOrg, "extend_trial", { months: 0 });
+await expect22023("set_fee_override annual_fee_zar=-1", ids.trialOrg, "set_fee_override", { annual_fee_zar: -1 });
+
+// toggle_free clears stale sponsored_until + explicit note clearing.
+await db.query(`UPDATE public.organizations SET sponsored_until = now() - interval '1 day', sponsored_note='old note' WHERE id='${ids.trialOrg}'`);
+const refree = await manage(ids.globalAdmin, ids.trialOrg, "toggle_free", { is_free_sponsored: true });
+const stale = await db.query(`SELECT sponsored_until, sponsored_note FROM public.organizations WHERE id='${ids.trialOrg}'`);
+check("toggle_free ON clears stale sponsored_until", stale.rows[0].sponsored_until === null);
+check("toggle_free ON without note preserves existing note", stale.rows[0].sponsored_note === "old note");
+await manage(ids.globalAdmin, ids.trialOrg, "toggle_free", { is_free_sponsored: true, sponsored_note: "" });
+const cleared = await db.query(`SELECT sponsored_note FROM public.organizations WHERE id='${ids.trialOrg}'`);
+check("toggle_free sponsored_note='' clears note", cleared.rows[0].sponsored_note === null);
+await manage(ids.globalAdmin, ids.trialOrg, "toggle_free", { is_free_sponsored: false });
+
+// billing_audit_log privileges: authenticated must not have UPDATE/DELETE/TRUNCATE.
+const priv2 = await db.query(
+  `SELECT has_table_privilege('authenticated','public.billing_audit_log','UPDATE') AS u,
+          has_table_privilege('authenticated','public.billing_audit_log','DELETE') AS d,
+          has_table_privilege('authenticated','public.billing_audit_log','TRUNCATE') AS t,
+          has_table_privilege('authenticated','public.billing_audit_log','INSERT') AS i`);
+check("audit log: authenticated INSERT only (no UPDATE/DELETE/TRUNCATE)",
+  priv2.rows[0].i === true && priv2.rows[0].u === false && priv2.rows[0].d === false && priv2.rows[0].t === false);
 
 await db.close();
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

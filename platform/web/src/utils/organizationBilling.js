@@ -183,7 +183,10 @@ export function effectiveAnnualFee(org = {}, memberCount = 0, catalog = DEFAULT_
   const customUsd = parseListPriceUsd(org.annual_fee_usd ?? org.customAnnualFeeUsd);
   const isCustom = customZar != null || customUsd != null;
   const band = bandForPatrollerCount(memberCount, org.type, rates);
-  const zar = customZar != null ? customZar : band ? band.zar : 0;
+  // USD-only override: derive ZAR from the USD price instead of the band ZAR.
+  const zar = customZar != null ? customZar
+    : customUsd != null ? convertUsdToZar(customUsd, rates)
+    : band ? band.zar : 0;
   const usd = customUsd != null ? customUsd : band && band.usd > 0 && customZar == null ? band.usd : convertZarToUsd(zar, rates);
   return {
     currency,
@@ -211,8 +214,15 @@ export function annualFeeScheduleCopy(orgType = "nw_group", catalog = DEFAULT_BI
   const rates = normalizeBillingCatalog(catalog);
   const bands = feeBandsFor(orgType, rates);
   const label = isSecurityCompanyType(orgType) ? "Security companies" : "Neighbourhood watches";
-  const parts = bands.map((b) => {
-    const upto = b.max_patrollers == null ? `${b.label} (${rates.small_org_user_limit}+)` : `${b.label} (up to ${b.max_patrollers})`;
+  const parts = bands.map((b, i) => {
+    let upto;
+    if (b.max_patrollers == null) {
+      const prev = bands[i - 1];
+      const from = prev && prev.max_patrollers != null ? prev.max_patrollers + 1 : rates.small_org_user_limit;
+      upto = `${b.label} (${from}+)`;
+    } else {
+      upto = `${b.label} (up to ${b.max_patrollers})`;
+    }
     return `${upto} ${formatZar(b.zar)}/year`;
   });
   return `${label}: ${rates.trial_months} months free, then ${rates.grace_days}-day grace, then ${parts.join(", ")}. Residents are always free.`;
@@ -394,9 +404,16 @@ export function countLocalMembersByOrg(rows = [], globalUserIds = new Set()) {
 
 export function invoiceNumberFor(date = new Date(), sequence = null) {
   const d = date instanceof Date ? date : new Date(date);
-  const year = Number.isNaN(d.getTime()) ? new Date().getFullYear() : d.getFullYear();
-  const seq = sequence == null ? Math.floor(Math.random() * 900) + 100 : Math.max(0, Math.round(Number(sequence) || 0));
-  return `WM-${year}-${String(seq).padStart(3, "0")}`;
+  const base = Number.isNaN(d.getTime()) ? new Date() : d;
+  const year = base.getFullYear();
+  if (sequence != null) {
+    const seq = Math.max(0, Math.round(Number(sequence) || 0));
+    return `WM-${year}-${String(seq).padStart(3, "0")}`;
+  }
+  // Default: date + time suffix so same-day invoices never collide.
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${pad(base.getMonth() + 1)}${pad(base.getDate())}-${pad(base.getHours())}${pad(base.getMinutes())}${pad(base.getSeconds())}`;
+  return `WM-${year}-${stamp}`;
 }
 
 export function subscriptionBadgeClass(key) {

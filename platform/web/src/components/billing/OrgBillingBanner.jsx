@@ -19,10 +19,10 @@ export default function OrgBillingBanner({ entitlement, orgName }) {
   const days = entitlement.days_remaining ?? entitlement.daysRemaining;
   const message =
     state === "grace"
-      ? `Your subscription is in its grace period${days != null ? ` — ${days} day${days === 1 ? "" : "s"} left` : ""}. Renewal keeps editing, broadcasts and exports available. SOS and resident access are unaffected.`
+      ? `Your subscription is in its grace period${days != null ? ` — ${days} day${days === 1 ? "" : "s"} left` : ""} and is due for renewal soon, so admin tools may be paused if it lapses. Residents and SOS always remain 100% free and active.`
       : state === "expired_readonly"
-        ? "Your subscription has ended, so editing features are paused until renewal. SOS, resident alerts and the emergency directory stay active."
-        : `Your free trial ends soon${days != null ? ` — ${days} day${days === 1 ? "" : "s"} left` : ""}. Renewal keeps editing, broadcasts and exports available. SOS and resident access are unaffected.`;
+        ? "Your subscription needs renewal — admin tools are due for renewal and may be paused until then. Residents and SOS always remain 100% free and active."
+        : `Your free trial ends soon${days != null ? ` — ${days} day${days === 1 ? "" : "s"} left` : ""} and is due for renewal then, so admin tools may be paused if it lapses. Residents and SOS always remain 100% free and active.`;
 
   return (
     <>
