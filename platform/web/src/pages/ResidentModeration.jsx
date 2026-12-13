@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import toast from "../utils/notify";
+import { usePromptDialog } from "../components/ui/PromptDialog";
 import { useAuth } from "../auth/useAuth";
 import { canPostAreaBroadcast, homeBackNav } from "../auth/roleMatrix";
 import PageHeader from "../components/layout/PageHeader";
@@ -92,6 +93,7 @@ export default function ResidentModeration() {
   const [confirming, setConfirming] = useState(false);
   const [quota, setQuota] = useState(null);
   const [pendingResidents, setPendingResidents] = useState([]);
+  const [promptFor, promptDialog] = usePromptDialog();
 
   const canActOnNotice = useCallback(
     (row) =>
@@ -168,8 +170,9 @@ export default function ResidentModeration() {
     if (!reportId || pendingKey) return;
     let note = null;
     if (hideContent) {
-      note = window.prompt("Reason for hiding (optional, shown to the author):", "") ?? null;
-      if (note === null) return;    }
+      note = await promptFor("Reason for hiding (optional, shown to the author):", "");
+      if (note === null) return;
+    }
     setPendingKey(`${item.content_type}:${item.content_id}`);
     try {
       const { error } = await resolveCommunityReport(reportId, { status, note, hideContent });
@@ -185,7 +188,7 @@ export default function ResidentModeration() {
 
   const hide = async (row) => {
     if (pendingKey) return;
-    const reason = window.prompt("Reason for hiding (optional, shown to the author):", "");
+    const reason = await promptFor("Reason for hiding (optional, shown to the author):", "");
     if (reason === null) return;
     setPendingKey(row.id);
     try {
@@ -599,6 +602,7 @@ export default function ResidentModeration() {
             </div>
           </div>
         ) : null}
+        {promptDialog}
       </div>
     </div>
   );

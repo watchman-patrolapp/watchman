@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AvatarImg from '../components/AvatarImg';
 import { Navigate, useNavigate } from "react-router-dom";
 import toast from "../utils/notify";
+import { useConfirmDialog } from "../components/ui/ConfirmDialog";
+import { devWarn } from "../utils/devLog";
 import { FaEnvelope, FaMapMarkerAlt, FaPhone, FaUser } from "react-icons/fa";
 import { useAuth } from "../auth/useAuth";
 import { canAccessAdminPanel } from "../auth/staffRoles";
@@ -81,6 +83,7 @@ export default function SosEscalationBoard() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [confirmDelete, confirmDialog] = useConfirmDialog();
   const isAdmin = canAccessAdminPanel(user?.role);
   const role = normalizeAppRole(user?.role);
   const homePath = homePathForRole(user?.role, user?.platformRole);
@@ -106,7 +109,7 @@ export default function SosEscalationBoard() {
       setAlerts(rows);
     } catch (err) {
       if (gen !== loadGen.current) return;
-      console.error(err);
+      devWarn(err);
       toast.error(err.message || "Could not load SOS board.");
       setAlerts([]);
     } finally {
@@ -149,7 +152,7 @@ export default function SosEscalationBoard() {
       toast.success("You are marked as responding. Open chat to coordinate.");
       await loadAlerts({ silent: true });
     } catch (err) {
-      console.error(err);
+      devWarn(err);
       toast.error(
         err.message || "Could not acknowledge this SOS. Please try again."
       );
@@ -173,7 +176,7 @@ export default function SosEscalationBoard() {
       toast.success("SOS marked resolved.");
       await loadAlerts({ silent: true });
     } catch (err) {
-      console.error(err);
+      devWarn(err);
       toast.error(err.message || "Could not resolve this SOS. Please try again.");
     } finally {
       setBusyId(null);
@@ -196,7 +199,7 @@ export default function SosEscalationBoard() {
       toast.success(`Escalated to level ${nextLevel}.`);
       await loadAlerts({ silent: true });
     } catch (err) {
-      console.error(err);
+      devWarn(err);
       toast.error(err.message || "Escalation update failed.");
     } finally {
       setBusyId(null);
@@ -207,9 +210,12 @@ export default function SosEscalationBoard() {
     if (busyId) return;
     const who = alert.fullName || "this resident";
     if (
-      !window.confirm(
-        `Remove this SOS for ${who}? Use this for accidental alerts. It cannot be undone.`
-      )
+      !(await confirmDelete({
+        title: "Delete this SOS?",
+        message: `Remove this SOS for ${who}? Use this for accidental alerts. It cannot be undone.`,
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
     ) {
       return;
     }
@@ -219,7 +225,7 @@ export default function SosEscalationBoard() {
       toast.success("SOS removed from the board.");
       await loadAlerts({ silent: true });
     } catch (err) {
-      console.error(err);
+      devWarn(err);
       toast.error(
         err.message || "Could not delete this SOS. Please try again."
       );
@@ -367,6 +373,7 @@ export default function SosEscalationBoard() {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 }

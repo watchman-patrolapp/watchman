@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "../../utils/notify";
+import { usePromptDialog } from "../ui/PromptDialog";
 import { listCommunityReports } from "../../utils/communityReports";
 import {
   featureServiceListing,
@@ -24,6 +25,7 @@ export default function ServiceModerationPanel({ orgId, isStaff }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [promptFor, promptDialog] = usePromptDialog();
 
   const load = useCallback(async () => {
     if (!orgId) return;
@@ -67,8 +69,13 @@ export default function ServiceModerationPanel({ orgId, isStaff }) {
     }
   }
 
-  function hide(row) {
-    const reason = window.prompt("Reason for hiding this listing (shown to the owner):", "");
+  async function hide(row) {
+    const reason = await promptFor({
+      title: "Hide listing",
+      label: "Reason for hiding this listing (shown to the owner):",
+      confirmLabel: "Hide",
+      destructive: true,
+    });
     if (reason === null) return;
     if (!reason.trim()) {
       toast.error("Please give a reason.");
@@ -151,7 +158,7 @@ export default function ServiceModerationPanel({ orgId, isStaff }) {
                   </button>
                 ) : null}
                 {row.status === "published" || row.status === "pending" ? (
-                  <button type="button" disabled={busyId === row.id} onClick={() => hide(row)} className={BTN}>
+                  <button type="button" disabled={busyId === row.id} onClick={() => void hide(row)} className={BTN}>
                     Hide
                   </button>
                 ) : null}
@@ -172,6 +179,7 @@ export default function ServiceModerationPanel({ orgId, isStaff }) {
           ))}
         </ul>
       ) : null}
+      {promptDialog}
     </section>
   );
 }

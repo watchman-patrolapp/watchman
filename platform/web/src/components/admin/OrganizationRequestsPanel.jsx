@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { FaCheck, FaTimes, FaInbox, FaCodeBranch } from "react-icons/fa";
 import toast from "../../utils/notify";
+import { useConfirmDialog } from "../ui/ConfirmDialog";
+import { usePromptDialog } from "../ui/PromptDialog";
 import {
   approveOrganizationRequest,
   listOrganizationRequests,
@@ -41,6 +43,8 @@ export default function OrganizationRequestsPanel({ onChanged }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
   const [mergingId, setMergingId] = useState("");
+  const [confirmAction, confirmDialog] = useConfirmDialog();
+  const [promptFor, promptDialog] = usePromptDialog();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,8 +64,13 @@ export default function OrganizationRequestsPanel({ onChanged }) {
   }, [load]);
 
   const merge = async (item, target) => {
-    if (!window.confirm(mergeConfirmText(item, target))) return;
-    const note = window.prompt("Optional note for the record (not sent to them):", "");
+    if (!(await confirmAction({
+      title: "Merge request?",
+      message: mergeConfirmText(item, target),
+      confirmLabel: "Merge",
+      destructive: true,
+    }))) return;
+    const note = await promptFor("Optional note for the record (not sent to them):", "");
     setBusy(`merge:${item.organization_id}`);
     try {
       const result = await mergeSuburbRequest(item.organization_id, target.id, note || null);
@@ -77,7 +86,12 @@ export default function OrganizationRequestsPanel({ onChanged }) {
   };
 
   const reviewMember = async (approve, item, person) => {
-    if (!approve && !window.confirm(`Decline ${person.name}'s request to join ${item.name}?`)) return;
+    if (!approve && !(await confirmAction({
+      title: "Decline request?",
+      message: `Decline ${person.name}'s request to join ${item.name}?`,
+      confirmLabel: "Decline",
+      destructive: true,
+    }))) return;
     setBusy(`member:${item.organization_id}:${person.user_id}`);
     try {
       await reviewWatchJoin(item.organization_id, person.user_id, approve, null);
@@ -98,14 +112,17 @@ export default function OrganizationRequestsPanel({ onChanged }) {
     }
     const who = person ? person.name : item.name;
     if (kind === "reject") {
-      const ok = window.confirm(
-        person
+      const ok = await confirmAction({
+        title: "Reject request?",
+        message: person
           ? `Reject ${who}'s admin request for ${item.name}? They stay a resident.`
-          : `Reject “${item.name}”? It is hidden, the name is freed for a real group, and the requester stays a resident.`
-      );
+          : `Reject “${item.name}”? It is hidden, the name is freed for a real group, and the requester stays a resident.`,
+        confirmLabel: "Reject",
+        destructive: true,
+      });
       if (!ok) return;
     }
-    const note = kind === "reject" ? window.prompt("Optional note for the record (not sent to them):", "") : null;
+    const note = kind === "reject" ? await promptFor("Optional note for the record (not sent to them):", "") : null;
     const key = `${kind}:${item.organization_id}:${person?.user_id || ""}`;
     setBusy(key);
     try {
@@ -289,6 +306,8 @@ export default function OrganizationRequestsPanel({ onChanged }) {
           })}
         </ul>
       )}
+      {confirmDialog}
+      {promptDialog}
     </section>
   );
 }
