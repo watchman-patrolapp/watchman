@@ -1163,6 +1163,7 @@ export default function AppRoutes() {
         />
         
         <Route path="/" element={<RootRedirect />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
   );

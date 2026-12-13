@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import QRCode from "qrcode";
 import { useNavigate, useParams } from "react-router-dom";
 import Button from "../../components/ui/Button";
 import { SkeletonList } from "../../components/ui/Skeleton";
@@ -74,13 +73,15 @@ export default function EquipmentHandover() {
       setQr("");
       return undefined;
     }
-    QRCode.toDataURL(handoverCodePayload(transferId, code), { margin: 1, width: 220 })
-      .then((url) => {
+    void (async () => {
+      try {
+        const { default: QRCode } = await import("qrcode");
+        const url = await QRCode.toDataURL(handoverCodePayload(transferId, code), { margin: 1, width: 220 });
         if (live) setQr(url);
-      })
-      .catch(() => {
+      } catch {
         if (live) setQr("");
-      });
+      }
+    })();
     return () => {
       live = false;
     };

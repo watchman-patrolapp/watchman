@@ -6,7 +6,6 @@ import { objectUrlManager } from '../utils/objectUrlManager';
 import { playChatNotification } from '../../utils/sound';
 import toast from '../../utils/notify';
 import { markChatVisited } from '../utils/markChatVisited';
-import { requestNotificationPermission } from '../services/fcmRegistration';
 import { getIncomingPreviewText, reduceIncomingOverlayEnqueue } from '../utils/inAppUrgency';
 import { chatNotificationTag } from '../../utils/chatNotificationGuard';
 import { parseChatForegroundPayload } from '../utils/fcmForegroundChat';
@@ -74,7 +73,10 @@ export function useChatSession({
 
   useEffect(() => {
     if (!user?.id || !notificationsEnabled) return;
-    void requestNotificationPermission(supabase, user.id);
+    void (async () => {
+      const { requestNotificationPermission } = await import('../services/fcmRegistration');
+      await requestNotificationPermission(supabase, user.id);
+    })();
   }, [user?.id, notificationsEnabled]);
 
   useEffect(
