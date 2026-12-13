@@ -19,6 +19,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SignJWT, importPKCS8 } from "https://esm.sh/jose@5.2.3";
 import { getServiceRoleKey, requireWebhookSecret } from "../_shared/auth.ts";
+import { channelIdForNotificationKind } from "../_shared/notificationChannels.ts";
 
 function toLabel(status: string) {
   const s = String(status || "").toLowerCase();
@@ -228,6 +229,8 @@ Deno.serve(async (req) => {
           android: {
             priority: "HIGH",
             notification: {
+              // Incident status updates are general notices (watchman_general).
+              channel_id: channelIdForNotificationKind("incident_status"),
               sound: "default",
               icon: "ic_notification",
               color: "#FFA532",

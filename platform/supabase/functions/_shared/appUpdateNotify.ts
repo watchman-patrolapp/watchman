@@ -6,6 +6,8 @@
 export const PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=za.co.africuz.watchman";
 
+import { GENERAL_CHANNEL_ID } from "./notificationChannels.ts";
+
 export const APP_UPDATE_PUSH_TAG = "app_update";
 export const COOLDOWN_MS = 60 * 60 * 1000;
 export const MAX_BODY_CHARS = 200;
@@ -194,7 +196,13 @@ export function buildAppUpdateMessage(args: {
       },
       android: {
         priority: "HIGH" as const,
-        notification: { sound: "default", icon: "ic_notification", color: "#0d9488" },
+        notification: {
+          // App updates are general notices (watchman_general).
+          channel_id: GENERAL_CHANNEL_ID,
+          sound: "default",
+          icon: "ic_notification",
+          color: "#0d9488",
+        },
       },
       webpush: {
         notification: { title: args.title, body: args.body, icon: "/assets/icons/icon-192.webp" },

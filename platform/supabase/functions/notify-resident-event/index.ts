@@ -16,6 +16,7 @@ import {
   membershipPushCopy,
   pickAuthorizedMembership,
 } from "../_shared/residentEventMembership.ts";
+import { channelIdForNotificationKind } from "../_shared/notificationChannels.ts";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -75,7 +76,14 @@ async function sendPush(
           data: { url: path, tag },
           android: {
             priority: "HIGH",
-            notification: { sound: "default", icon: "ic_notification", color: "#0d9488" },
+            notification: {
+              // Vouches/needs/non-emergency broadcasts -> watchman_general; an explicitly
+              // urgent tag/type would route to watchman_sos via the shared helper.
+              channel_id: channelIdForNotificationKind(tag),
+              sound: "default",
+              icon: "ic_notification",
+              color: "#0d9488",
+            },
           },
           webpush: {
             notification: { title, body: bodyText, icon: "/assets/icons/icon-192.webp" },

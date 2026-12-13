@@ -19,6 +19,9 @@ public class WidgetMessagingService extends MessagingService {
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+        // A push can wake a cold process before MainActivity runs; the plugin posts the
+        // notification inside super, so make sure its channel exists first (idempotent).
+        com.watchman.app.NotificationChannels.createAll(getApplicationContext());
         super.onMessageReceived(remoteMessage);
         try {
             if (isWidgetRelevant(remoteMessage.getData())) {
