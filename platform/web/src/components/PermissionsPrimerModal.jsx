@@ -17,6 +17,8 @@ import {
   primeWebNotifications,
 } from '../utils/permissionsPrimerStorage';
 import { registerEmergencyChatPush } from '../utils/emergencyChatPush';
+import { isResidentAppRole } from '../auth/roleMatrix';
+import { getPermissionsPrimerCopy } from '../utils/permissionsPrimerCopy';
 
 const TOAST_LOC_GRANTED = 'nw-perm-loc-granted';
 const TOAST_LOC_DENIED = 'nw-perm-loc-denied';
@@ -29,7 +31,7 @@ const TOAST_PUSH_DENIED = 'nw-perm-push-denied';
  * Mic/camera/photos stay just-in-time when those features are used.
  * Dismissal is remembered so this does not repeat until storage version bumps.
  */
-export default function PermissionsPrimerModal({ userId }) {
+export default function PermissionsPrimerModal({ userId, role, isResident: isResidentProp }) {
   const [open, setOpen] = useState(false);
   /** @type {'intro' | 'location' | 'notifications' | 'done'} */
   const [step, setStep] = useState('intro');
@@ -39,6 +41,8 @@ export default function PermissionsPrimerModal({ userId }) {
   const notificationStepAutoRequestedRef = useRef(false);
 
   const isNative = Capacitor.isNativePlatform();
+  const isResident = isResidentProp ?? isResidentAppRole(role);
+  const copy = getPermissionsPrimerCopy({ isResident, isNative });
 
   useEffect(() => {
     if (!open) notificationStepAutoRequestedRef.current = false;
@@ -55,15 +59,15 @@ export default function PermissionsPrimerModal({ userId }) {
       const r = await primePushNotifications();
       if (cancelled) return;
       if (r === 'granted') {
-        toast.success('Alerts enabled for emergency chat and updates.', { id: TOAST_PUSH_GRANTED });
+        toast.success(copy.pushGrantedToast, { id: TOAST_PUSH_GRANTED });
         await registerEmergencyChatPush(userId, { requestPermission: false });
       } else if (r === 'denied') {
-        toast.error('Notifications stay off. You can enable them in app settings later.', {
+        toast.error(copy.pushDeniedToast, {
           id: TOAST_PUSH_DENIED,
           duration: 6000,
         });
       } else if (r === 'unavailable') {
-        toast.error('Notifications are not available on this build.', {
+        toast.error(copy.pushUnavailableToast, {
           id: TOAST_PUSH_DENIED,
           duration: 6000,
         });
@@ -72,7 +76,7 @@ export default function PermissionsPrimerModal({ userId }) {
     return () => {
       cancelled = true;
     };
-  }, [open, step, isNative, userId]);
+  }, [open, step, isNative, userId, copy.pushDeniedToast, copy.pushGrantedToast, copy.pushUnavailableToast]);
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -104,19 +108,13 @@ export default function PermissionsPrimerModal({ userId }) {
     try {
       const result = await primeLocationPermission();
       if (result === 'granted') {
-        toast.success('Location enabled for patrols and maps.', { id: TOAST_LOC_GRANTED });
+        toast.success(copy.locationGrantedToast, { id: TOAST_LOC_GRANTED });
       } else if (result === 'denied') {
-        toast.error(
-          'Location was blocked. You can allow it later in system settings when you start a patrol.',
-          { id: TOAST_LOC_DENIED, duration: 6000 }
-        );
+        toast.error(copy.locationDeniedToast, { id: TOAST_LOC_DENIED, duration: 6000 });
       } else if (result === 'no_fix') {
-        toast.error(
-          'No position returned (common on desktop). Try again on your phone or enable system location.',
-          { id: TOAST_LOC_UNAVAILABLE, duration: 8000 }
-        );
+        toast.error(copy.locationNoFixToast, { id: TOAST_LOC_UNAVAILABLE, duration: 8000 });
       } else {
-        toast.error('Location is not available in this environment.', {
+        toast.error(copy.locationUnavailableToast, {
           id: TOAST_LOC_UNAVAILABLE,
           duration: 6000,
         });
@@ -138,15 +136,15 @@ export default function PermissionsPrimerModal({ userId }) {
       if (isNative) {
         const r = await primePushNotifications();
         if (r === 'granted') {
-          toast.success('Alerts enabled for emergency chat and updates.', { id: TOAST_PUSH_GRANTED });
+          toast.success(copy.pushGrantedToast, { id: TOAST_PUSH_GRANTED });
           await registerEmergencyChatPush(userId, { requestPermission: false });
         } else if (r === 'unavailable') {
-          toast.error('Notifications are not available on this build.', {
+          toast.error(copy.pushUnavailableToast, {
             id: TOAST_PUSH_DENIED,
             duration: 6000,
           });
         } else if (r === 'denied') {
-          toast.error('Notifications stay off. You can enable them in app settings later.', {
+          toast.error(copy.pushDeniedToast, {
             id: TOAST_PUSH_DENIED,
             duration: 6000,
           });
@@ -154,9 +152,9 @@ export default function PermissionsPrimerModal({ userId }) {
       } else {
         const r = await primeWebNotifications();
         if (r === 'granted') {
-          toast.success('Browser notifications enabled.', { id: TOAST_PUSH_GRANTED });
+          toast.success(copy.webGrantedToast, { id: TOAST_PUSH_GRANTED });
         } else if (r === 'denied') {
-          toast.error('Notifications blocked in the browser. You can change this in the site settings.', {
+          toast.error(copy.webDeniedToast, {
             id: TOAST_PUSH_DENIED,
             duration: 6000,
           });
@@ -222,8 +220,10 @@ export default function PermissionsPrimerModal({ userId }) {
             <>
               <p>
                 Two optional permissions help the neighbourhood watch work better:{' '}
-                <strong className="text-gray-900 dark:text-white">location</strong> for patrols and maps, and{' '}
-                <strong className="text-gray-900 dark:text-white">notifications</strong> for emergency chat alerts.
+                <strong className="text-gray-900 dark:text-white">location</strong>
+                {copy.introLocationDescription}, and{' '}
+                <strong className="text-gray-900 dark:text-white">notifications</strong>
+                {copy.introNotificationDescription}.
               </p>
               <p className="flex items-start gap-2 text-gray-500 dark:text-gray-400">
                 <FaMicrophone className="mt-0.5 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden />
@@ -242,12 +242,16 @@ export default function PermissionsPrimerModal({ userId }) {
 
           {step === 'location' && (
             <>
-              <p>
-                While on patrol, your position can update the <strong className="text-gray-900 dark:text-white">live map</strong> for coordinators and nearby members.
-              </p>
-              <p>
-                Location is collected only during a signed-on patrol. On the Android app that includes background location while a patrol notification is showing, so the route continues with the screen off. Tracking stops when the patrol ends.
-              </p>
+              {isResident ? (
+                <p>{copy.locationBody}</p>
+              ) : (
+                <>
+                  <p>
+                    While on patrol, your position can update the <strong className="text-gray-900 dark:text-white">live map</strong> for coordinators and nearby members.
+                  </p>
+                  <p>{copy.locationBodySecondary}</p>
+                </>
+              )}
               {import.meta.env.DEV && !isNative && (
                 <p className="text-xs text-amber-800/90 dark:text-amber-200/80 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-lg px-3 py-2">
                   IDE embedded browsers often cannot show the real GPS dialog. Test with Chrome, Edge, or your Android app on a device.
@@ -258,21 +262,13 @@ export default function PermissionsPrimerModal({ userId }) {
 
           {step === 'notifications' && (
             <>
-              <p>
-                {isNative
-                  ? 'Allow notifications so you can get emergency chat alerts and important updates when the app is in the background.'
-                  : 'Allow browser notifications if you want alerts for chat and activity while this tab is open or in the background.'}
-              </p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                You can turn this off anytime in system or browser settings.
-              </p>
+              <p>{copy.notificationsBody}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{copy.notificationsFootnote}</p>
             </>
           )}
 
           {step === 'done' && (
-            <p className="text-gray-700 dark:text-gray-200">
-              You are ready to use the app. Location and alerts can be changed anytime in Settings on your device.
-            </p>
+            <p className="text-gray-700 dark:text-gray-200">{copy.doneBody}</p>
           )}
         </div>
 

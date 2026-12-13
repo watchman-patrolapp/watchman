@@ -30,7 +30,8 @@ import {
   uploadEmergencyDirectoryImage,
 } from "../utils/emergencyDirectory";
 import { isRpcNotFoundError } from "../utils/isRpcNotFound";
-import { canManageCapabilities, canManageEmergencyDirectory, canPostAreaBroadcast, homeBackNav, isGlobalOperatorUser } from "../auth/roleMatrix";
+import { canManageCapabilities, canManageEmergencyDirectory, canPostAreaBroadcast, homeBackNav, isGlobalOperatorUser, isResidentAppRole } from "../auth/roleMatrix";
+import { markContactsChecked } from "../utils/residentChecklist";
 import ServiceModerationPanel from "../components/services/ServiceModerationPanel";
 import { useActiveOrganization } from "../auth/useActiveOrganization";
 import { useAuth } from "../auth/useAuth";
@@ -420,6 +421,11 @@ export default function EmergencyContacts() {
   const [searchParams] = useSearchParams();
   const servicesTab = parseContactsTab(searchParams.toString()) === SERVICES_TAB;
   const { user } = useAuth();
+
+  // Visiting this page completes the resident "Get started" contacts step.
+  useEffect(() => {
+    if (isResidentAppRole(user?.role)) markContactsChecked(user?.id);
+  }, [user?.id, user?.role]);
   const { activeOrganizationId } = useActiveOrganization();
   const canManage = canManageEmergencyDirectory(user?.role, user?.platformRole);
   const canChooseCityScope = isGlobalOperatorUser(user);
