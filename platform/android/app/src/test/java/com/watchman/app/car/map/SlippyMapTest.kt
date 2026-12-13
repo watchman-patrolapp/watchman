@@ -234,6 +234,36 @@ class SlippyMapTest {
     }
 
     @Test
+    fun displayZoom_drawsTilesLargerWithoutFetchingHigherZoom() {
+        // At logical zoom 17 tiles are still fetched at z17, but drawn at 256 * 1.4 px.
+        assertEquals(17, SlippyMap.tileZoomFor(17.0))
+        assertEquals(256.0 * SlippyMap.TILE_DRAW_SCALE, SlippyMap.drawnTileSizePx(17.0), 0.5)
+        assertEquals(17.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(17.0), 1e-9)
+    }
+
+    @Test
+    fun tileDrawStyle_dayPlainNightDarkFilterAndDarkCachedSkippedByDay() {
+        // CachedTile as TileStore writes it (raw OSM): plain by day, dark filter at night.
+        assertEquals(SlippyMap.TileDrawStyle.PLAIN, SlippyMap.tileDrawStyle(isDarkMode = false, cachedDark = false))
+        assertEquals(SlippyMap.TileDrawStyle.DARK_FILTER, SlippyMap.tileDrawStyle(isDarkMode = true, cachedDark = false))
+        // A legacy pre-darkened bitmap is only correct at night.
+        assertEquals(SlippyMap.TileDrawStyle.PLAIN, SlippyMap.tileDrawStyle(isDarkMode = true, cachedDark = true))
+        assertEquals(SlippyMap.TileDrawStyle.SKIP, SlippyMap.tileDrawStyle(isDarkMode = false, cachedDark = true))
+    }
+
+    @Test
+    fun mapPalette_dayIsLightWithDarkAttributionNightIsDarkWithLightAttribution() {
+        val day = SlippyMap.mapPalette(isDarkMode = false)
+        val night = SlippyMap.mapPalette(isDarkMode = true)
+        fun luminance(argb: Int): Double =
+            0.299 * ((argb shr 16) and 0xFF) + 0.587 * ((argb shr 8) and 0xFF) + 0.114 * (argb and 0xFF)
+        assertTrue(luminance(day.background) > 200.0)
+        assertTrue(luminance(day.attribution) < 80.0)
+        assertTrue(luminance(night.background) < 80.0)
+        assertTrue(luminance(night.attribution) > 200.0)
+    }
+
+    @Test
     fun tileZoomFor_roundsAndClamps() {
         assertEquals(15, SlippyMap.tileZoomFor(15.0))
         assertEquals(15, SlippyMap.tileZoomFor(15.4))

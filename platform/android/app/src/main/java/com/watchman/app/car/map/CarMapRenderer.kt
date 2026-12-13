@@ -28,7 +28,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * executor; [drawLock] serialises `lockCanvas`/`unlockCanvasAndPost` so a slow frame can
  * never race a surface resize or destruction.
  */
-class CarMapRenderer(context: Context, private val state: CarMapState) : SurfaceCallback {
+class CarMapRenderer(
+    context: Context,
+    private val state: CarMapState,
+    // Re-read on every draw (e.g. `{ carContext.isDarkMode }`): the renderer keeps only
+    // this provider, never the CarContext itself.
+    private val isDarkModeProvider: () -> Boolean = { true },
+) : SurfaceCallback {
 
     private val appContext = context.applicationContext ?: context
     private val tileStore = TileStore(appContext)
@@ -70,16 +76,16 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dirtyRect = Rect() // lockCanvas out-param; only touched under drawLock
     private val darkFallbackPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        // Light OSM tile → dark car tile: invert luminance around a dark mid-grey with a
-        // slight blue cast, so land goes charcoal and roads/labels stay readable. Coefficients
-        // are gentler than a full inversion so light land/roads are not clipped to pure black
-        // (which erased road-vs-land contrast); dark labels still map to light grey.
+        // Light OSM tile → dark car tile: stronger inversion (-0.30 coefficients, lifted
+        // 245/245/255 offsets) with a slight blue cast, so land goes charcoal while dark
+        // label ink maps up near white and stays readable; the higher blue offset keeps
+        // the cast slight rather than clipping light land/roads to pure black.
         colorFilter = ColorMatrixColorFilter(
             ColorMatrix(
                 floatArrayOf(
-                    -0.20f, -0.20f, -0.20f, 0f, 175f,
-                    -0.20f, -0.20f, -0.20f, 0f, 170f,
-                    -0.20f, -0.20f, -0.20f, 0f, 195f,
+                    -0.30f, -0.30f, -0.30f, 0f, 245f,
+                    -0.30f, -0.30f, -0.30f, 0f, 245f,
+                    -0.30f, -0.30f, -0.30f, 0f, 255f,
                     0f, 0f, 0f, 1f, 0f,
                 ),
             ),
@@ -210,17 +216,19 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
     private fun render(canvas: Canvas, w: Int, h: Int) {
         val snap = state.snapshot()
         val density = (surfaceDpi / 160f).coerceAtLeast(0.5f)
+        val isDarkMode = isDarkModeProvider()
+        val palette = SlippyMap.mapPalette(isDarkMode)
 
         // 1. Background (also what shows while tiles load or when offline).
         fillPaint.style = Paint.Style.FILL
-        fillPaint.color = BG_COLOR
+        fillPaint.color = palette.background
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
-        drawGrid(canvas, w, h, density)
+        drawGrid(canvas, w, h, density, palette.grid)
 
         val anchorLat = snap.anchorLat
         val anchorLng = snap.anchorLng
         if (anchorLat == null || anchorLng == null) {
-            drawAttribution(canvas, density)
+            drawAttribution(canvas, density, palette.attribution)
             return
         }
 
@@ -228,12 +236,15 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
         val anchorScreenX = (viewport.centerX + snap.panX).toDouble()
         val anchorScreenY = (viewport.centerY + snap.panY).toDouble()
         val zoom = snap.zoom
-        val centerWorld = SlippyMap.latLngToWorldPx(anchorLat, anchorLng, zoom)
+        // Fetch at the logical zoom's tile zoom, but project/draw at displayZoom so each
+        // tile is drawn TILE_DRAW_SCALE× larger (bigger labels, same fetched tiles).
+        val displayZoom = SlippyMap.displayZoom(zoom)
+        val centerWorld = SlippyMap.latLngToWorldPx(anchorLat, anchorLng, displayZoom)
         val tileZ = SlippyMap.tileZoomFor(zoom)
 
         // 2. Tiles covering the whole surface (the stable area only decides centring).
-        val range = SlippyMap.tileRange(centerWorld, zoom, tileZ, anchorScreenX, anchorScreenY, w, h)
-        val tileScreenPx = SlippyMap.TILE_SIZE * Math.pow(2.0, zoom - tileZ)
+        val range = SlippyMap.tileRange(centerWorld, displayZoom, tileZ, anchorScreenX, anchorScreenY, w, h)
+        val tileScreenPx = SlippyMap.drawnTileSizePx(zoom)
         for (ty in range.y0..range.y1) {
             for (tx in range.x0..range.x1) {
                 val key = SlippyMap.TileKey(tileZ, tx, ty)
@@ -242,18 +253,23 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
                     requestTile(key)
                     continue
                 }
-                val (left, top) = SlippyMap.tileTopLeftScreen(key, zoom, centerWorld, anchorScreenX, anchorScreenY)
+                val (left, top) = SlippyMap.tileTopLeftScreen(key, displayZoom, centerWorld, anchorScreenX, anchorScreenY)
                 val dst = RectF(
                     left.toFloat(), top.toFloat(),
                     (left + tileScreenPx).toFloat(), (top + tileScreenPx).toFloat(),
                 )
-                canvas.drawBitmap(cached.bitmap, null, dst, if (cached.dark) bitmapPaint else darkFallbackPaint)
+                val paint = when (SlippyMap.tileDrawStyle(isDarkMode, cached.dark)) {
+                    SlippyMap.TileDrawStyle.PLAIN -> bitmapPaint
+                    SlippyMap.TileDrawStyle.DARK_FILTER -> darkFallbackPaint
+                    SlippyMap.TileDrawStyle.SKIP -> null
+                } ?: continue
+                canvas.drawBitmap(cached.bitmap, null, dst, paint)
             }
         }
 
         // 3. Incident / SOS pins.
         for (marker in snap.markers) {
-            val (x, y) = SlippyMap.screenPosOf(marker.lat, marker.lng, centerWorld, zoom, anchorScreenX, anchorScreenY)
+            val (x, y) = SlippyMap.screenPosOf(marker.lat, marker.lng, centerWorld, displayZoom, anchorScreenX, anchorScreenY)
             if (x < -32 * density || y < -32 * density || x > w + 32 * density || y > h + 32 * density) continue
             drawPin(canvas, x.toFloat(), y.toFloat(), density, marker.severity, marker.isSos)
         }
@@ -262,12 +278,12 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
         drawUserMarker(canvas, anchorScreenX.toFloat(), anchorScreenY.toFloat(), density, snap.onPatrol)
 
         // 5. Attribution, bottom-right of the stable area so the card can't clip it.
-        drawAttribution(canvas, density, viewport)
+        drawAttribution(canvas, density, palette.attribution, viewport)
     }
 
-    private fun drawGrid(canvas: Canvas, w: Int, h: Int, density: Float) {
+    private fun drawGrid(canvas: Canvas, w: Int, h: Int, density: Float, gridColor: Int) {
         strokePaint.strokeWidth = 1f
-        strokePaint.color = GRID_COLOR
+        strokePaint.color = gridColor
         val step = 64f * density
         val path = Path()
         var x = step
@@ -316,8 +332,8 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
         canvas.drawCircle(cx, cy, 10f * density, strokePaint)
     }
 
-    private fun drawAttribution(canvas: Canvas, density: Float, area: ViewRect = pickViewport(null, null, surfaceW, surfaceH)) {
-        textPaint.color = ATTRIBUTION_COLOR
+    private fun drawAttribution(canvas: Canvas, density: Float, attributionColor: Int, area: ViewRect = pickViewport(null, null, surfaceW, surfaceH)) {
+        textPaint.color = attributionColor
         textPaint.typeface = android.graphics.Typeface.DEFAULT
         textPaint.textSize = 11f * density
         textPaint.textAlign = Paint.Align.RIGHT
@@ -371,8 +387,6 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
         const val THREADS = 3
         const val ATTRIBUTION = "© OpenStreetMap contributors"
 
-        val BG_COLOR = Color.parseColor("#14181F")
-        val GRID_COLOR = Color.argb(18, 255, 255, 255)
         val PIN_CRITICAL = Color.parseColor("#DC2626")
         val PIN_HIGH = Color.parseColor("#F59E0B")
         val PIN_LOW = Color.parseColor("#FBBF24")
@@ -380,6 +394,5 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
         val HALO_OFF_DUTY = Color.argb(70, 96, 165, 250)
         val DOT_ON_PATROL = Color.parseColor("#34D399")
         val DOT_OFF_DUTY = Color.parseColor("#60A5FA")
-        val ATTRIBUTION_COLOR = Color.argb(190, 255, 255, 255)
     }
 }
