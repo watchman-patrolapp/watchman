@@ -25,6 +25,9 @@ import PermissionsPrimerModal from "./components/PermissionsPrimerModal";
 import PatrolTrackingPrompts from "./components/patrol/PatrolTrackingPrompts";
 import AppRoutes from "./routes/AppRoutes";
 import AppUpdateHost from "./components/AppUpdateHost";
+import WhatsNewHost from "./components/layout/WhatsNewHost";
+import { consumePendingPushPath } from "./utils/emergencyChatPush";
+import { sanitizeInternalPath } from "./utils/pushDeepLink";
 import { reportAppVersionOnce } from "./utils/appVersionReport";
 import { touchActivityOnce } from "./utils/activityTouch";
 import { useTermsGateDecision } from "./auth/useTermsGate";
@@ -136,6 +139,27 @@ function WidgetLinkHost() {
   return null;
 }
 
+/**
+ * Push-notification taps (native): emergencyChatPush resolves the FCM payload
+ * and dispatches the target path here; this host navigates with the router.
+ * A path queued before this host mounted (cold start) is consumed once.
+ */
+function PushDeepLinkHost() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const go = (raw) => {
+      const path = sanitizeInternalPath(raw);
+      if (path) navigate(path);
+    };
+    const pending = consumePendingPushPath();
+    if (pending) go(pending);
+    const onNavigate = (event) => go(event?.detail?.path);
+    window.addEventListener("watchman-push-navigate", onNavigate);
+    return () => window.removeEventListener("watchman-push-navigate", onNavigate);
+  }, [navigate]);
+  return null;
+}
+
 /** Android: records the installed app version once per session (analytics version spread). */
 function AppVersionReportHost() {
   const { user, sessionReady } = useAuth();
@@ -187,6 +211,8 @@ function App() {
         <BrowserRouter>
           <ScrollToTop />
           <PermissionFlowHost />
+          <WhatsNewHost />
+          <PushDeepLinkHost />
           <CarPatrolGpsHost />
           <WidgetProfileHost />
           <WidgetLinkHost />

@@ -78,6 +78,13 @@ async function registerFcmServiceWorkerWhenNeeded() {
 function setupFcmNotificationBridge() {
   if (typeof navigator === 'undefined' || !navigator.serviceWorker?.addEventListener) return;
   navigator.serviceWorker.addEventListener('message', (event) => {
+    // NAVIGATE_PUSH: resolved deep link from the FCM service worker.
+    // NAVIGATE_TO_CHAT: legacy message from older service workers.
+    if (event.data?.type === 'NAVIGATE_PUSH') {
+      const path = String(event.data.path || '');
+      if (path.startsWith('/') && !path.startsWith('//')) window.location.assign(path);
+      return;
+    }
     if (event.data?.type !== 'NAVIGATE_TO_CHAT') return;
     const roomId = event.data.roomId;
     const qs = roomId ? `?room=${encodeURIComponent(roomId)}` : '';
