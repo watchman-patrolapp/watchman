@@ -9,6 +9,7 @@ import {
 import RequireRole from "../components/RequireRole";
 import RequirePlatformRole from "../components/RequirePlatformRole";
 import RequireCapability from "../components/RequireCapability";
+import { isNativePlatform } from "../utils/nativePlatform";
 import { WISHLIST_MANAGER_ROLES } from "../utils/equipmentWishlist";
 import { EQUIPMENT_MANAGER_ROLES } from "../utils/equipment";
 import RequireActiveOrganization from "../components/RequireActiveOrganization";
@@ -1005,11 +1006,15 @@ export default function AppRoutes() {
         <Route
           path="/admin/billing"
           element={
-            <PrivateRoute>
-              <RequirePlatformRole>
-                <BillingDashboard />
-              </RequirePlatformRole>
-            </PrivateRoute>
+            isNativePlatform() ? (
+              <Navigate to="/admin" replace />
+            ) : (
+              <PrivateRoute>
+                <RequirePlatformRole>
+                  <BillingDashboard />
+                </RequirePlatformRole>
+              </PrivateRoute>
+            )
           }
         />
 

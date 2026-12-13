@@ -29,7 +29,7 @@ const base = {
 };
 
 test("release notes carry the current highlights in a simple schema", () => {
-  assert.equal(CURRENT_RELEASE.version, "1.0.14");
+  assert.equal(CURRENT_RELEASE.version, "1.0.15");
   assert.ok(CURRENT_RELEASE.highlights.length >= 3 && CURRENT_RELEASE.highlights.length <= 4);
   for (const h of CURRENT_RELEASE.highlights) {
     assert.ok(h.id && h.title && h.subtitle && h.icon, JSON.stringify(h));

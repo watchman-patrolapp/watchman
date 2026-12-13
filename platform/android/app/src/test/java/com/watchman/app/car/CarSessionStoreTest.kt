@@ -115,6 +115,23 @@ class CarSessionStoreTest {
     }
 
     @Test
+    fun transientProviderFailure_loadsNullWithoutWiping() {
+        store().save(session)
+        val failingStore = EncryptedSessionFile(
+            targetFile = target,
+            cipherProvider = { throw java.security.ProviderException("transient provider failure") },
+            legacyCleanup = { legacyCleanupCalls++ },
+            onWipe = { wipeCalls++ },
+        )
+
+        assertNull(failingStore.load())
+        assertTrue("transient failure must not delete the session file", target.exists())
+        assertEquals(0, wipeCalls)
+        // The healthy session is still readable afterwards.
+        assertEquals(session, store().load())
+    }
+
+    @Test
     fun truncatedFile_wipesAndReturnsNull() {
         target.writeBytes(byteArrayOf(1, 2, 3))
 

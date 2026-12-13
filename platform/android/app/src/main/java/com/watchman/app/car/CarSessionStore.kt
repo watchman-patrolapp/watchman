@@ -8,10 +8,12 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.EOFException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -184,10 +186,11 @@ internal object StoredSessionCodec {
 /**
  * AES-256-GCM encrypted session file with atomic temp-file write + rename.
  *
- * Wipe-on-failure: any decrypt/parse failure (corrupt file, invalidated Keystore key, or a
+ * Wipe-on-corruption: a genuine decrypt/parse failure (AEAD tag mismatch, bad format, or a
  * leftover file from the old format) deletes the encrypted file and the legacy
  * `EncryptedSharedPreferences` XML, drops the Keystore key via [onWipe], and reports
- * "no session" so callers fall back to signed-out. Nothing here throws on read.
+ * "no session" so callers fall back to signed-out. A transient Keystore/provider failure
+ * deletes nothing, so the session survives to be read again. Nothing here throws on read.
  */
 internal class EncryptedSessionFile(
     private val targetFile: File,
@@ -204,10 +207,20 @@ internal class EncryptedSessionFile(
         return try {
             val blob = targetFile.readBytes()
             StoredSessionCodec.decode(cipherProvider().decrypt(blob))
-        } catch (ignored: Exception) {
-            wipe()
+        } catch (e: Exception) {
+            // Only genuine corruption wipes the file/key. Transient Keystore or
+            // provider failures (KeyStoreException, ProviderException, ...) must
+            // not destroy a healthy session — a later read may succeed.
+            if (isCorruption(e)) wipe()
             null
         }
+    }
+
+    private fun isCorruption(e: Exception): Boolean = when (e) {
+        is AEADBadTagException -> true
+        is IllegalArgumentException -> true // too-short/bad-magic/bad-length from decode/decrypt guards
+        is EOFException -> true // truncated payload
+        else -> false
     }
 
     /** Encrypts and atomically replaces the session file. Retries once after a wipe. */

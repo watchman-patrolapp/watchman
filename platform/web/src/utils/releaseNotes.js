@@ -11,36 +11,29 @@
  * Tailwind's content scan picks them up).
  */
 export const CURRENT_RELEASE = {
-  version: "1.0.14",
+  version: "1.0.15",
   title: "What's new in Watchman",
   highlights: [
     {
-      id: "android-auto-map",
-      icon: "car",
-      iconClass: "bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300",
-      title: "Android Auto live map",
-      subtitle: "OpenStreetMap with vertical patrol controls, live in your car.",
-    },
-    {
-      id: "suburb-moderators",
+      id: "admin-tidy-up",
       icon: "shield",
       iconClass: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
-      title: "Suburb-scoped moderators",
-      subtitle: "Trusted street reps now moderate only their own suburb.",
+      title: "Admin dashboard tidy-up",
+      subtitle: "Admin tools are now grouped into clearer pages, quicker to find.",
     },
     {
-      id: "play-store-alerts",
-      icon: "store",
-      iconClass: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300",
-      title: "Play Store update alerts",
-      subtitle: "A tap on a new-version alert opens the Play Store listing.",
-    },
-    {
-      id: "security-reliability",
+      id: "reliability-fixes",
       icon: "lock",
       iconClass: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-      title: "Security & reliability",
-      subtitle: "Hardened sign-in, cleaner alerts, and steadier background sync.",
+      title: "Reliability fixes",
+      subtitle: "Steadier sign-in, car session, and background sync.",
+    },
+    {
+      id: "update-alerts",
+      icon: "store",
+      iconClass: "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300",
+      title: "Update alerts for everyone",
+      subtitle: "New-version alerts now reach every Android device.",
     },
   ],
 };

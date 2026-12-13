@@ -13,6 +13,7 @@ import CommunityContactsPanel from "../components/admin/CommunityContactsPanel";
 import CityPicker from "../components/places/CityPicker";
 import { friendlyError } from "../utils/friendlyError";
 import { orgCityError, orgCityValue, suburbAfterCityChange, suburbsForCity } from "../utils/orgCityForm";
+import { isNativePlatform } from "../utils/nativePlatform";
 import {
   DEFAULT_BILLING_CATALOG,
   annualFeeScheduleCopy,
@@ -62,6 +63,7 @@ async function loadCityNames(orgs) {
 }
 
 function OrganizationConsole() {
+  const nativePlatform = isNativePlatform();
   const { user } = useAuth();
   const { activeOrganizationId, setActiveOrganizationId, refreshOrganizations } = useActiveOrganization();
   const [loading, setLoading] = useState(true);
@@ -249,7 +251,7 @@ function OrganizationConsole() {
         : "";
     if (
       !window.confirm(
-        `Delete “${org.name}”?${memberNote} Memberships and billing for this organization will be removed. Neighborhood records stay, but they lose this area assignment. This cannot be undone.`
+        `Delete “${org.name}”?${memberNote} Memberships${nativePlatform ? "" : " and billing"} for this organization will be removed. Neighborhood records stay, but they lose this area assignment. This cannot be undone.`
       )
     ) {
       return;
@@ -388,6 +390,7 @@ function OrganizationConsole() {
                   : "The real suburb this neighborhood watch belongs to. Used for SOS place names and to place new residents in that suburb."}
               </span>
             </label>
+            {nativePlatform ? null : (
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Annual list price (ZAR)
@@ -406,6 +409,7 @@ function OrganizationConsole() {
                 (currently R{suggestedAnnualFeeZar(0, form.type, billingCatalog)}). Change defaults on Admin → Billing.
               </span>
             </label>
+            )}
             <select
               value={form.subscription_tier}
               onChange={(e) => setForm((prev) => ({ ...prev, subscription_tier: e.target.value }))}
@@ -430,8 +434,15 @@ function OrganizationConsole() {
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {parentCity.name ? `New organisations start in ${parentCity.name}; pick another city above if needed. ` : ""}
-            {annualFeeScheduleCopy("nw_group", billingCatalog)} {annualFeeScheduleCopy("security_company", billingCatalog)}{" "}
-            Set a custom price above, or change the defaults on Billing. Residents stay free. Pending companies stay on the
+            {nativePlatform ? (
+              <>Residents stay free. </>
+            ) : (
+              <>
+                {annualFeeScheduleCopy("nw_group", billingCatalog)} {annualFeeScheduleCopy("security_company", billingCatalog)}{" "}
+                Set a custom price above, or change the defaults on Billing. Residents stay free.{" "}
+              </>
+            )}
+            Pending companies stay on the
             resident dropdown until you click Verify company. Suspend hides a neighborhood from the Area picker, or a company
             from the signup list, without deleting it.
           </p>
@@ -501,7 +512,9 @@ function OrganizationConsole() {
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                               {TYPE_LABELS[org.type] || org.type} · {org.status} · tier {org.subscription_tier}
                             </p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{subscription.detail}</p>
+                            {nativePlatform ? null : (
+                              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{subscription.detail}</p>
+                            )}
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-1">
                             {org.type === "security_company" ? (

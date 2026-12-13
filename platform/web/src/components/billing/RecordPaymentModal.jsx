@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FaTimes } from "react-icons/fa";
-import { convertUsdToZar, convertZarToUsd, formatMoney, normalizeBillingCatalog } from "../../utils/organizationBilling";
+import { convertUsdToZar, formatMoney, normalizeBillingCatalog } from "../../utils/organizationBilling";
 
 /**
  * Record payment modal. PayPal shows BOTH USD and ZAR inputs with live

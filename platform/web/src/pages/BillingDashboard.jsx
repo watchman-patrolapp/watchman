@@ -19,6 +19,7 @@ import {
   loadBillingCatalog,
   normalizeBillingCatalog,
 } from "../utils/organizationBilling";
+import { fetchAllQueryPages } from "../utils/fetchPagedRows";
 
 const TABS = [
   { key: "nw_group", label: "Neighbourhood Watches", staffNoun: "patrollers" },
@@ -91,17 +92,18 @@ export default function BillingDashboard() {
           .in("type", ["nw_group", "security_company"]).order("name", { ascending: true });
         if (orgResult.error) throw orgResult.error;
       }
-      const [memberResult, globalResult, loadedCatalog, cityResult] = await Promise.all([
-        supabase.from("organization_members").select("organization_id,user_id,member_role").eq("status", "active"),
+      const [memberRows, globalResult, loadedCatalog, cityResult] = await Promise.all([
+        fetchAllQueryPages(() =>
+          supabase.from("organization_members").select("organization_id,user_id,member_role").eq("status", "active")
+        ),
         supabase.from("users").select("id").in("role", ["admin", "technical_support"]),
         loadBillingCatalog(),
         supabase.from("cities").select("id,name,country,country_iso2"),
       ]);
-      if (memberResult.error) throw memberResult.error;
       const globals = new Set((globalResult.data || []).map((r) => r.id));
       setOrgs((orgResult.data || []).filter((o) => o.status !== "suspended"));
-      setBillableCounts(countBillableMembersByOrg(memberResult.data || [], globals));
-      setResidentCounts(countResidentMembersByOrg(memberResult.data || [], globals));
+      setBillableCounts(countBillableMembersByOrg(memberRows, globals));
+      setResidentCounts(countResidentMembersByOrg(memberRows, globals));
       setCatalog(normalizeBillingCatalog(loadedCatalog));
       if (!cityResult.error) {
         setCityById(Object.fromEntries((cityResult.data || []).map((c) => [c.id, c])));
