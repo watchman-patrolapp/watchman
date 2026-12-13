@@ -1,5 +1,6 @@
 package com.watchman.app;
 
+import android.content.pm.PackageInfo;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -21,8 +22,33 @@ public class PlayIntegrityPlugin extends Plugin {
     @PluginMethod
     public void isSupported(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("supported", true);
+        result.put("supported", isPlayIntegritySupported());
         call.resolve(result);
+    }
+
+    /**
+     * Play Integrity can only mint a token when Google Play services is
+     * present and enabled on the device (the Play Core integrity client
+     * talks to Play services) and the Play Store app itself is installed
+     * and enabled. Devices without either (for example sideloaded builds on
+     * devices without Play, or a disabled Play services) can never mint a
+     * token, so report unsupported instead of letting the caller attempt a
+     * request that is bound to fail. play-services-base (GoogleApiAvailability)
+     * is not a compile dependency of this app, so probe the two system
+     * packages Play Core needs through PackageManager instead.
+     */
+    private boolean isPlayIntegritySupported() {
+        return isPackagePresentAndEnabled("com.google.android.gms")
+                && isPackagePresentAndEnabled("com.android.vending");
+    }
+
+    private boolean isPackagePresentAndEnabled(String packageName) {
+        try {
+            PackageInfo info = getContext().getPackageManager().getPackageInfo(packageName, 0);
+            return info.applicationInfo != null && info.applicationInfo.enabled;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @PluginMethod
