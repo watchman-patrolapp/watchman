@@ -47,6 +47,45 @@ jobs:
           echo "Response: $BODY"
           echo "HTTP Status: $HTTP_CODE"
 
+          # P2-4: parse per-stage status. Any "failed" stage fails the job,
+          # even on a 2xx; "skipped" (missing optional archive table) passes.
+          if ! command -v jq >/dev/null 2>&1; then
+            echo "jq is required to parse the cleanup stage report"
+            exit 1
+          fi
+
+          PARSED=$(printf '%s' "$BODY" | jq -er '
+            if (.stages | type) != "object" then error("missing stages object") else . end
+            | if ([.stages[] | .status] | map(select(. != "ok" and . != "skipped" and . != "failed")) | length) > 0
+              then error("unknown stage status") else . end
+            | {
+                ok: (.ok // false),
+                failed: [.stages | to_entries[] | select(.value.status == "failed") | .key],
+                skipped: [.stages | to_entries[] | select(.value.status == "skipped") | .key]
+              }
+          ' 2>&1) || {
+            echo "Could not parse stage report from response: $PARSED"
+            exit 1
+          }
+
+          FAILED_STAGES=$(printf '%s' "$PARSED" | jq -r '.failed | join(", ")')
+          SKIPPED_STAGES=$(printf '%s' "$PARSED" | jq -r '.skipped | join(", ")')
+          OVERALL_OK=$(printf '%s' "$PARSED" | jq -r '.ok')
+
+          if [ -n "$SKIPPED_STAGES" ]; then
+            echo "Skipped stages (expected, e.g. missing optional archive table): $SKIPPED_STAGES"
+          fi
+
+          if [ -n "$FAILED_STAGES" ]; then
+            echo "Cleanup stage(s) failed: $FAILED_STAGES"
+            exit 1
+          fi
+
+          if [ "$OVERALL_OK" != "true" ]; then
+            echo "Cleanup reported ok != true"
+            exit 1
+          fi
+
           if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
             echo "Cleanup triggered successfully"
             exit 0
