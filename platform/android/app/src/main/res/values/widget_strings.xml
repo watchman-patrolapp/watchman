@@ -57,4 +57,6 @@
     <string name="sos_close">Close</string>
     <string name="sos_try_again">Try again</string>
     <string name="sos_countdown_cd_format">%1$d seconds left. Keep holding.</string>
+    <string name="sos_ring_label" translatable="false">SOS</string>
+    <string name="sos_ring_hold">HOLD</string>
 </resources>

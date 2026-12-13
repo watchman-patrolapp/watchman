@@ -150,8 +150,8 @@ class SosHoldActivity : AppCompatActivity(), HoldRingView.Listener {
 
     private fun resetRing() {
         ring.progress = 0f
-        ring.label = "SOS"
-        ring.subLabel = "HOLD"
+        ring.label = getString(R.string.sos_ring_label)
+        ring.subLabel = getString(R.string.sos_ring_hold)
         ring.tone = HoldRingView.Tone.IDLE
     }
 
@@ -302,7 +302,7 @@ class SosHoldActivity : AppCompatActivity(), HoldRingView.Listener {
 
         ring = HoldRingView(this).apply {
             listener = this@SosHoldActivity
-            subLabel = "HOLD"
+            subLabel = getString(R.string.sos_ring_hold)
             contentDescription = getString(R.string.sos_button_cd)
         }
         root.addView(ring, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 0, 1f).apply {
