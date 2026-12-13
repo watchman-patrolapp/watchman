@@ -64,9 +64,16 @@ jobs:
         run: deno test --allow-read platform/supabase/functions/_shared/*.test.ts
 
       - name: Type-check Edge Functions
+        # All 10 entrypoints (P1-6): every function under
+        # platform/supabase/functions/*/index.ts must type-check.
         run: |
-          deno check platform/supabase/functions/delete-my-account/index.ts
           deno check platform/supabase/functions/admin-delete-user/index.ts
+          deno check platform/supabase/functions/auto-end-patrols/index.ts
+          deno check platform/supabase/functions/delete-my-account/index.ts
+          deno check platform/supabase/functions/location-cleanup/index.ts
+          deno check platform/supabase/functions/notify-app-update/index.ts
           deno check platform/supabase/functions/notify-chat-message/index.ts
+          deno check platform/supabase/functions/notify-incident-status/index.ts
+          deno check platform/supabase/functions/notify-password-changed/index.ts
           deno check platform/supabase/functions/notify-resident-event/index.ts
           deno check platform/supabase/functions/verify-play-integrity/index.ts

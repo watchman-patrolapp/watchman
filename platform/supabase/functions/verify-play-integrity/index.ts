@@ -20,7 +20,7 @@
  *     (service_role only; global/platform staff may SELECT it).
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getServiceRoleKey } from '../_shared/auth.ts'
+import { corsHeaders, getServiceRoleKey } from '../_shared/auth.ts'
 import {
   createGoogleServiceAccountJwt,
   evaluateIntegrityPayload,
@@ -34,17 +34,6 @@ import {
   type IntegrityEvaluation,
 } from '../_shared/playIntegrity.ts'
 
-function corsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('Origin')
-  return {
-    ...(origin ? { 'Access-Control-Allow-Origin': origin } : { 'Access-Control-Allow-Origin': '*' }),
-    Vary: 'Origin',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers':
-      'authorization, x-client-info, apikey, content-type, x-supabase-api-version, prefer',
-    'Access-Control-Max-Age': '86400',
-  }
-}
 
 function jsonResponse(headers: Record<string, string>, status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {

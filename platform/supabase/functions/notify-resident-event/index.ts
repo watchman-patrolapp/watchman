@@ -10,7 +10,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SignJWT, importPKCS8 } from "https://esm.sh/jose@5.2.3";
-import { getServiceRoleKey } from "../_shared/auth.ts";
+import { corsHeaders, getServiceRoleKey } from "../_shared/auth.ts";
 import {
   callerSecurityCompanyIds,
   membershipPushCopy,
@@ -18,10 +18,6 @@ import {
 } from "../_shared/residentEventMembership.ts";
 import { channelIdForNotificationKind } from "../_shared/notificationChannels.ts";
 
-const corsHeaders: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 async function fcmAccessToken(clientEmail: string, privateKeyRaw: string) {
   const pem = privateKeyRaw.replace(/\\n/g, "\n").trim();
@@ -127,11 +123,12 @@ async function filterByNotifyPrefs(supabase: any, userIds: string[], kind: strin
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const headers = corsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -140,7 +137,7 @@ Deno.serve(async (req) => {
   if (!token) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -150,7 +147,7 @@ Deno.serve(async (req) => {
     console.error("notify-resident-event: missing service role key");
     return new Response(JSON.stringify({ error: "Server misconfigured" }), {
       status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
   const supabase = createClient(supabaseUrl, serviceRole);
@@ -162,7 +159,7 @@ Deno.serve(async (req) => {
   if (jwtError || !jwtUser) {
     return new Response(JSON.stringify({ error: "Invalid session" }), {
       status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
   const callerId = jwtUser.id;
@@ -173,7 +170,7 @@ Deno.serve(async (req) => {
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), {
       status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -189,7 +186,7 @@ Deno.serve(async (req) => {
     if (!residentId || residentId === callerId) {
       return new Response(JSON.stringify({ error: "Invalid vouch target" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const { data: vouch } = await supabase
@@ -201,7 +198,7 @@ Deno.serve(async (req) => {
     if (!vouch) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     title = "Someone vouched for you";
@@ -214,7 +211,7 @@ Deno.serve(async (req) => {
     if (!broadcastId) {
       return new Response(JSON.stringify({ error: "Missing broadcast" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const { data: broadcast } = await supabase
@@ -225,7 +222,7 @@ Deno.serve(async (req) => {
     if (!broadcast || String(broadcast.author_id) !== callerId) {
       return new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const orgId = String(broadcast.organization_id);
@@ -245,7 +242,7 @@ Deno.serve(async (req) => {
       if (!active) {
         return new Response(JSON.stringify({ error: "forbidden" }), {
           status: 403,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...headers, "Content-Type": "application/json" },
         });
       }
     }
@@ -288,13 +285,13 @@ Deno.serve(async (req) => {
     if (!membershipId && !residentId) {
       return new Response(JSON.stringify({ error: "Invalid membership target" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const forbidden = () =>
       new Response(JSON.stringify({ error: "forbidden" }), {
         status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     const { data: membershipRows } = await membershipQuery;
     const rows = membershipRows || [];
@@ -364,7 +361,7 @@ Deno.serve(async (req) => {
     if (!offerId) {
       return new Response(JSON.stringify({ error: "Missing offer" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
@@ -380,7 +377,7 @@ Deno.serve(async (req) => {
     if (!claimed) {
       return new Response(JSON.stringify({ ok: true, sent: 0, reason: "not_claimable" }), {
         status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...headers, "Content-Type": "application/json" },
       });
     }
     const { data: item } = await supabase
@@ -412,7 +409,7 @@ Deno.serve(async (req) => {
   } else {
     return new Response(JSON.stringify({ error: "Unknown type" }), {
       status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -426,13 +423,13 @@ Deno.serve(async (req) => {
     console.error("notify-resident-event prefs filter failed:", err);
     return new Response(JSON.stringify({ error: "prefs_filter_failed" }), {
       status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
   if (!recipientIds.length) {
     return new Response(JSON.stringify({ ok: true, sent: 0, reason: "muted" }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -444,7 +441,7 @@ Deno.serve(async (req) => {
   if (!tokens.length) {
     return new Response(JSON.stringify({ ok: true, sent: 0 }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -454,7 +451,7 @@ Deno.serve(async (req) => {
   if (!projectId || !clientEmail || !privateKeyRaw) {
     return new Response(JSON.stringify({ ok: true, skipped: true, reason: "fcm_not_configured" }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -466,13 +463,13 @@ Deno.serve(async (req) => {
     }
     return new Response(JSON.stringify({ ok: true, sent }), {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   } catch (err) {
     console.error(err);
     return new Response(JSON.stringify({ error: "fcm_failed" }), {
       status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 });

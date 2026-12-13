@@ -23,7 +23,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SignJWT, importPKCS8 } from "https://esm.sh/jose@5.2.3";
-import { getServiceRoleKey } from "../_shared/auth.ts";
+import { corsHeaders, getServiceRoleKey } from "../_shared/auth.ts";
 import {
   buildAppUpdateMessage,
   chunkArray,
@@ -36,15 +36,11 @@ import {
   type AppVersionRow,
 } from "../_shared/appUpdateNotify.ts";
 
-const corsHeaders: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
-function json(status: number, payload: Record<string, unknown>): Response {
+function json(headers: Record<string, string>, status: number, payload: Record<string, unknown>): Response {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json" },
   });
 }
 
@@ -75,17 +71,18 @@ async function fcmAccessToken(clientEmail: string, privateKeyRaw: string): Promi
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  const headers = corsHeaders(req);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (req.method !== "POST") return json(headers, 405, { error: "Method not allowed" });
 
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  if (!token) return json(401, { error: "Unauthorized" });
+  if (!token) return json(headers, 401, { error: "Unauthorized" });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceRole = getServiceRoleKey();
   if (!supabaseUrl || !serviceRole) {
     console.error("notify-app-update: missing Supabase env");
-    return json(500, { error: "Server misconfigured" });
+    return json(headers, 500, { error: "Server misconfigured" });
   }
   const supabase = createClient(supabaseUrl, serviceRole);
 
@@ -93,7 +90,7 @@ Deno.serve(async (req) => {
     data: { user: jwtUser },
     error: jwtError,
   } = await supabase.auth.getUser(token);
-  if (jwtError || !jwtUser) return json(401, { error: "Invalid session" });
+  if (jwtError || !jwtUser) return json(headers, 401, { error: "Invalid session" });
   const callerId = jwtUser.id;
 
   // Strict authorization: global app staff or platform staff only.
@@ -109,16 +106,16 @@ Deno.serve(async (req) => {
     const fallback = await supabase.from("users").select("id, role").eq("id", callerId).maybeSingle();
     callerRow = fallback.data;
   }
-  if (!isGlobalOrPlatformStaff(callerRow)) return json(403, { error: "forbidden" });
+  if (!isGlobalOrPlatformStaff(callerRow)) return json(headers, 403, { error: "forbidden" });
 
   let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
-    return json(400, { error: "Invalid JSON" });
+    return json(headers, 400, { error: "Invalid JSON" });
   }
   const parsed = parseNotifyAppUpdateInput(body);
-  if (!parsed.ok) return json(400, { error: parsed.error });
+  if (!parsed.ok) return json(headers, 400, { error: parsed.error });
   const input = parsed.input;
 
   // --- Targeting -----------------------------------------------------------
@@ -128,7 +125,7 @@ Deno.serve(async (req) => {
     .eq("platform", "android");
   if (tokErr) {
     console.error("notify-app-update user_push_tokens:", tokErr.message);
-    return json(500, { error: "token_query_failed" });
+    return json(headers, 500, { error: "token_query_failed" });
   }
 
   const { data: versionRows } = await supabase
@@ -154,7 +151,7 @@ Deno.serve(async (req) => {
   };
 
   if (input.dryRun) {
-    return json(200, { ok: true, dryRun: true, ...counts });
+    return json(headers, 200, { ok: true, dryRun: true, ...counts });
   }
 
   // --- Cooldown / dedup guard (live sends only) ----------------------------
@@ -169,7 +166,7 @@ Deno.serve(async (req) => {
       .order("created_at", { ascending: false })
       .limit(5);
     if (isInCooldown(recent ?? [], input.targetVersionCode)) {
-      return json(409, {
+      return json(headers, 409, {
         error: "cooldown",
         message:
           "An update push for this version was already sent within the last hour. Pass force: true to send again.",
@@ -184,7 +181,7 @@ Deno.serve(async (req) => {
   const privateKeyRaw = Deno.env.get("FCM_PRIVATE_KEY") ?? Deno.env.get("private_key");
   if (!projectId || !clientEmail || !privateKeyRaw) {
     console.error("notify-app-update: FCM env not set");
-    return json(500, { error: "fcm_not_configured", ...counts });
+    return json(headers, 500, { error: "fcm_not_configured", ...counts });
   }
 
   let sentCount = 0;
@@ -227,7 +224,7 @@ Deno.serve(async (req) => {
     }
   } catch (err) {
     console.error("notify-app-update send failed:", err);
-    return json(500, { error: "fcm_failed", ...counts });
+    return json(headers, 500, { error: "fcm_failed", ...counts });
   }
 
   if (dead.length > 0) {
@@ -250,5 +247,5 @@ Deno.serve(async (req) => {
   });
   if (auditErr) console.error("notify-app-update audit insert failed:", auditErr.message);
 
-  return json(200, { ok: true, dryRun: false, ...counts, sentCount, failedCount });
+  return json(headers, 200, { ok: true, dryRun: false, ...counts, sentCount, failedCount });
 });

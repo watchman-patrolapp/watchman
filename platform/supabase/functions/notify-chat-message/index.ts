@@ -19,7 +19,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { SignJWT, importPKCS8 } from 'https://esm.sh/jose@5.2.3'
-import { getServiceRoleKey, requireWebhookSecret } from '../_shared/auth.ts'
+import { corsHeaders, getServiceRoleKey, requireWebhookSecret } from '../_shared/auth.ts'
 import { isCriticalChatRecord } from '../_shared/chatNotify.ts'
 import { channelIdForChatMessage } from '../_shared/notificationChannels.ts'
 
@@ -48,8 +48,11 @@ async function filterByNotifyPrefs(supabase: any, userIds: string[], kind: strin
 }
 
 Deno.serve(async (req) => {
+  const headers = corsHeaders(req)
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+
   if (req.method !== 'POST') {
-    return new Response('Method not allowed', { status: 405 })
+    return new Response('Method not allowed', { status: 405, headers })
   }
 
   const denied = requireWebhookSecret(req, 'CHAT_NOTIFY_WEBHOOK_SECRET', 'x-chat-notify-secret')
@@ -61,7 +64,7 @@ Deno.serve(async (req) => {
     console.error('notify-chat-message: missing service role key')
     return new Response(JSON.stringify({ error: 'Server misconfigured' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -71,7 +74,7 @@ Deno.serve(async (req) => {
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
       status: 400,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -80,7 +83,7 @@ Deno.serve(async (req) => {
   if (senderRaw == null || senderRaw === '') {
     return new Response(JSON.stringify({ error: 'Missing record.sender_id' }), {
       status: 400,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -97,7 +100,7 @@ Deno.serve(async (req) => {
     console.warn('notify-chat-message: FCM env not set — skipping push')
     return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'fcm_not_configured' }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -128,7 +131,7 @@ Deno.serve(async (req) => {
     console.warn('notify-chat-message: missing organization_id — skipping push')
     return new Response(JSON.stringify({ ok: true, sent: 0, reason: 'no_organization_id' }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -165,7 +168,7 @@ Deno.serve(async (req) => {
     if (memberIds.length === 0) {
       return new Response(JSON.stringify({ ok: true, sent: 0, reason: 'no_org_members' }), {
         status: 200,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
     tokenQuery = tokenQuery.in('user_id', memberIds)
@@ -184,7 +187,7 @@ Deno.serve(async (req) => {
         if (memberIds.length === 0) {
           return new Response(JSON.stringify({ ok: true, sent: 0, reason: 'no_room_members' }), {
             status: 200,
-            headers: { 'Content-Type': 'application/json' },
+            headers: { ...headers, 'Content-Type': 'application/json' },
           })
         }
         tokenQuery = tokenQuery.in('user_id', memberIds)
@@ -200,7 +203,7 @@ Deno.serve(async (req) => {
     console.error(tokErr)
     return new Response(JSON.stringify({ error: tokErr.message }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -250,7 +253,7 @@ Deno.serve(async (req) => {
     console.error('notify-chat-message prefs filter failed:', err)
     return new Response(JSON.stringify({ error: 'prefs_filter_failed' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -258,7 +261,7 @@ Deno.serve(async (req) => {
   if (tokens.length === 0) {
     return new Response(JSON.stringify({ ok: true, sent: 0 }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -290,7 +293,7 @@ Deno.serve(async (req) => {
       console.error('oauth2', td)
       return new Response(JSON.stringify({ error: 'oauth_failed', detail: td }), {
         status: 500,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
     accessToken = td.access_token
@@ -298,7 +301,7 @@ Deno.serve(async (req) => {
     console.error(e)
     return new Response(JSON.stringify({ error: 'fcm_auth_failed', detail: String(e) }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 
@@ -399,6 +402,6 @@ Deno.serve(async (req) => {
 
   return new Response(JSON.stringify({ ok: true, sent, attempted: tokens.length }), {
     status: 200,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...headers, 'Content-Type': 'application/json' },
   })
 })

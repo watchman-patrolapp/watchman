@@ -12,6 +12,10 @@ on:
       - platform/web/package.json
       - platform/web/package-lock.json
       - platform/web/scripts/patch-background-geolocation.mjs
+      - platform/web/src/**
+      - platform/web/scripts/**
+      - platform/web/index.html
+      - platform/web/vite.config.js
       - .github/workflows/android.yml
   push:
     branches:
@@ -22,6 +26,10 @@ on:
       - platform/web/package.json
       - platform/web/package-lock.json
       - platform/web/scripts/patch-background-geolocation.mjs
+      - platform/web/src/**
+      - platform/web/scripts/**
+      - platform/web/index.html
+      - platform/web/vite.config.js
       - .github/workflows/android.yml
   workflow_dispatch:
 
@@ -64,6 +72,12 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_ANON_KEY: dummy-anon-key
+
+      - name: Run unit tests and lint
+        working-directory: platform/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest lintDebug --stacktrace
 
       - name: Assemble debug APK
         working-directory: platform/android
