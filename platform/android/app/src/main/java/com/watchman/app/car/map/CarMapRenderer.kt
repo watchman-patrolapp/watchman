@@ -21,8 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Pure-Kotlin slippy-map renderer for the Android Auto [Surface] behind
  * `MapWithContentTemplate` — no maps SDK, no native code, no EGL. Tiles are OpenStreetMap
- * data via CARTO Dark Matter (OSM standard tiles through a dark [ColorMatrix] as fallback);
- * see [TileStore].
+ * standard tiles drawn through a dark [ColorMatrix]; see [TileStore].
  *
  * Threading: host callbacks arrive on the main thread and only update [state]/rects, then
  * schedule a coalesced redraw. All tile I/O and all canvas drawing run on a small bounded
@@ -72,13 +71,15 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
     private val dirtyRect = Rect() // lockCanvas out-param; only touched under drawLock
     private val darkFallbackPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         // Light OSM tile → dark car tile: invert luminance around a dark mid-grey with a
-        // slight blue cast, so land goes charcoal and roads/labels stay readable.
+        // slight blue cast, so land goes charcoal and roads/labels stay readable. Coefficients
+        // are gentler than a full inversion so light land/roads are not clipped to pure black
+        // (which erased road-vs-land contrast); dark labels still map to light grey.
         colorFilter = ColorMatrixColorFilter(
             ColorMatrix(
                 floatArrayOf(
-                    -0.27f, -0.27f, -0.27f, 0f, 185f,
-                    -0.27f, -0.27f, -0.27f, 0f, 175f,
-                    -0.24f, -0.24f, -0.24f, 0f, 200f,
+                    -0.20f, -0.20f, -0.20f, 0f, 175f,
+                    -0.20f, -0.20f, -0.20f, 0f, 170f,
+                    -0.20f, -0.20f, -0.20f, 0f, 195f,
                     0f, 0f, 0f, 1f, 0f,
                 ),
             ),
@@ -368,7 +369,7 @@ class CarMapRenderer(context: Context, private val state: CarMapState) : Surface
 
     private companion object {
         const val THREADS = 3
-        const val ATTRIBUTION = "© OpenStreetMap · CARTO"
+        const val ATTRIBUTION = "© OpenStreetMap contributors"
 
         val BG_COLOR = Color.parseColor("#14181F")
         val GRID_COLOR = Color.argb(18, 255, 255, 255)

@@ -83,18 +83,7 @@ class SlippyMapTest {
     }
 
     @Test
-    fun tileUrls_cartoDarkRotatesSubdomainsAndIs2x() {
-        val a = TileUrls.cartoDark(SlippyMap.TileKey(15, 0, 0))
-        val b = TileUrls.cartoDark(SlippyMap.TileKey(15, 1, 0))
-        assertTrue(a.startsWith("https://a.basemaps.cartocdn.com/dark_all/15/0/0"))
-        assertTrue(b.startsWith("https://b.basemaps.cartocdn.com/dark_all/15/1/0"))
-        assertTrue(a.endsWith("@2x.png"))
-        assertTrue(TileUrls.cartoDark(SlippyMap.TileKey(15, 2, 0)).startsWith("https://c."))
-        assertTrue(TileUrls.cartoDark(SlippyMap.TileKey(15, 3, 0)).startsWith("https://a."))
-    }
-
-    @Test
-    fun tileUrls_osmFallbackAndUserAgent() {
+    fun tileUrls_osmStandardAndUserAgent() {
         assertEquals(
             "https://tile.openstreetmap.org/15/17181/21748.png",
             TileUrls.osmStandard(SlippyMap.TileKey(15, 17181, 21748)),

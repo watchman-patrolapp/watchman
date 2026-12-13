@@ -8,7 +8,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** A decoded tile plus which source it came from (fallback OSM tiles need the dark filter). */
+/** A decoded tile plus which source it came from (OSM tiles need the dark filter). */
 data class CachedTile(val bitmap: Bitmap, val dark: Boolean)
 
 /**
@@ -19,12 +19,22 @@ data class CachedTile(val bitmap: Bitmap, val dark: Boolean)
  * Tier 1: memory [LruCache] by "z/x/y", capped at ~10 MB of bitmaps.
  * Tier 2: disk under `cacheDir/car_map_tiles`, capped at 25 MB with a 7-day TTL (oldest
  *         files evicted first), so a reconnect shows the neighbourhood instantly.
- * Network: CARTO Dark Matter `@2x` first (rotating a/b/c subdomains), OSM standard tile as
- * fallback (drawn through a dark-mode [android.graphics.ColorMatrix] by the renderer).
+ * Network: OSM standard tiles only, fetched with a descriptive User-Agent per the OSM tile
+ * usage policy and drawn through a dark-mode [android.graphics.ColorMatrix] by the renderer
+ * (stored as `dark = false` so it always takes that filter).
  */
 class TileStore(context: Context) {
 
     private val diskDir = File(context.applicationContext.cacheDir, DISK_DIR_NAME).apply { mkdirs() }
+
+    init {
+        // One-time cleanup: tiles previously fetched as dark-variant (`d-*.png`) came from a
+        // source that now returns watermarked images, so they must never be shown again.
+        // No dark-variant files are written any more, so this is a no-op after the first run.
+        diskDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("d-")) file.delete()
+        }
+    }
 
     private val memory = object : LruCache<String, CachedTile>(MAX_MEMORY_KB) {
         override fun sizeOf(key: String, value: CachedTile): Int =
@@ -40,21 +50,9 @@ class TileStore(context: Context) {
      */
     fun load(key: SlippyMap.TileKey): CachedTile? {
         peek(key)?.let { return it }
-        readDisk(key, dark = true)?.let {
-            memory.put(key.cacheKey(), it)
-            return it
-        }
         readDisk(key, dark = false)?.let {
             memory.put(key.cacheKey(), it)
             return it
-        }
-        fetchBytes(TileUrls.cartoDark(key))?.let { bytes ->
-            decode(bytes)?.let { bitmap ->
-                val tile = CachedTile(bitmap, dark = true)
-                memory.put(key.cacheKey(), tile)
-                writeDisk(key, dark = true, bytes)
-                return tile
-            }
         }
         fetchBytes(TileUrls.osmStandard(key))?.let { bytes ->
             decode(bytes)?.let { bitmap ->

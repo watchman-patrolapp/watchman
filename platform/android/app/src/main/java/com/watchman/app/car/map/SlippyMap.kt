@@ -196,12 +196,6 @@ fun pickViewport(stable: ViewRect?, visible: ViewRect?, surfaceW: Int, surfaceH:
 /** Free tile sources. Builders are pure so tests can pin the exact URLs/User-Agent. */
 object TileUrls {
     const val USER_AGENT = "WatchmanPatrolApp/1.0 (https://watchman-eight.vercel.app)"
-    private val CARTO_SUBDOMAINS = charArrayOf('a', 'b', 'c')
-
-    fun cartoDark(tile: SlippyMap.TileKey): String {
-        val sub = CARTO_SUBDOMAINS[Math.floorMod(tile.x + tile.y, CARTO_SUBDOMAINS.size)]
-        return "https://$sub.basemaps.cartocdn.com/dark_all/${tile.z}/${tile.x}/${tile.y}@2x.png"
-    }
 
     fun osmStandard(tile: SlippyMap.TileKey): String =
         "https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png"
