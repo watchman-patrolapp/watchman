@@ -102,36 +102,68 @@ if (WEB_PUSH_CONFIGURED) {
       body,
       icon,
       badge: '/assets/icons/icon-192.webp',
-      tag: roomId || 'neighbourhood-watch-chat',
+      tag: data.tag || roomId || 'neighbourhood-watch',
       data: { ...data, roomId },
       actions: [
-        { action: 'open', title: 'Open chat' },
+        { action: 'open', title: 'Open' },
         { action: 'dismiss', title: 'Dismiss' },
       ],
     });
   });
 }
 
+// Mirror of src/utils/pushDeepLink.js (service workers cannot import app code):
+// tag/type routing wins, then a trusted sender url, else the dashboard.
+// App-update pushes open the Play Store instead of an in-app route.
+var PUSH_KNOWN_PATHS = ['/chat', '/sos', '/resident', '/resident/activity', '/resident/sos', '/dashboard', '/profile', '/admin/needs', '/incidents', '/equipment/mine'];
+function pushTarget(data) {
+  data = data || {};
+  var tag = String(data.tag || '').toLowerCase();
+  var type = String(data.type || '').toLowerCase();
+  var roomId = /^[A-Za-z0-9_-]{1,128}$/.test(String(data.roomId || data.room_id || '')) ? String(data.roomId || data.room_id) : '';
+  var incidentId = /^[A-Za-z0-9_-]{1,128}$/.test(String(data.incidentId || data.incident_id || '')) ? String(data.incidentId || data.incident_id) : '';
+  if (type === 'app_update' || tag === 'app_update') {
+    var store = String(data.store_url || data.storeUrl || data.url || '');
+    if (/^https:\\/\\//i.test(store)) return { external: store };
+    return { external: 'https://play.google.com/store/apps/details?id=za.co.africuz.watchman' };
+  }
+  if (tag === 'sos_street' || String(data.isCritical || data.is_critical || '').toLowerCase() === 'true') return { path: '/sos' };
+  if (tag === 'emergency_chat') return { path: roomId ? '/chat?room=' + encodeURIComponent(roomId) : '/chat' };
+  if (tag === 'vouch' || tag === 'membership') return { path: '/profile' };
+  if (tag === 'broadcast') return { path: '/resident' };
+  if (incidentId || tag === 'incident_status') return { path: incidentId ? '/resident/activity?incidentId=' + encodeURIComponent(incidentId) : '/resident/activity' };
+  var url = String(data.url || '');
+  if (url.startsWith('/') && !url.startsWith('//') && PUSH_KNOWN_PATHS.indexOf(url.split(/[?#]/)[0]) !== -1) {
+    if (url.startsWith('/chat') && roomId && !/[?&]room=/.test(url)) return { path: url + '?room=' + encodeURIComponent(roomId) };
+    return { path: url };
+  }
+  if (roomId || tag === 'emergency_chat') return { path: '/chat' };
+  return { path: '/dashboard' };
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
 
-  const data = event.notification.data || {};
-  const roomId = data.roomId || data.room_id;
-  const qs = roomId ? \`?room=\${encodeURIComponent(roomId)}\` : '';
-  const url = \`\${self.location.origin}/chat\${qs}\`;
+  const target = pushTarget(event.notification.data || {});
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    (async () => {
+      if (target.external) {
+        await self.clients.openWindow(target.external);
+        return;
+      }
+      const url = \`\${self.location.origin}\${target.path}\`;
+      const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          client.focus();
-          client.postMessage({ type: 'NAVIGATE_TO_CHAT', roomId: roomId || null });
+          await client.focus();
+          client.postMessage({ type: 'NAVIGATE_PUSH', path: target.path });
           return;
         }
       }
-      return self.clients.openWindow(url);
-    })
+      await self.clients.openWindow(url);
+    })()
   );
 });
 `;

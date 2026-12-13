@@ -3,6 +3,8 @@ import { FaArrowLeft } from "react-icons/fa";
 import ThemeToggle from "../components/ThemeToggle";
 import AboutBrandBlock from "../components/about/AboutBrandBlock";
 import FeedbackForm from "../components/about/FeedbackForm";
+import { CURRENT_RELEASE } from "../utils/releaseNotes";
+import { openWhatsNew } from "../utils/whatsNew";
 
 export default function About() {
   const navigate = useNavigate();
@@ -28,6 +30,18 @@ export default function About() {
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-soft dark:border-gray-700 dark:bg-gray-800">
           <div className="space-y-6 p-6 sm:p-8">
             <AboutBrandBlock />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-900/40">
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                Watchman <span className="font-semibold text-gray-900 dark:text-white">v{CURRENT_RELEASE.version}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => openWhatsNew()}
+                className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+              >
+                What&apos;s New
+              </button>
+            </div>
             <hr className="border-gray-200 dark:border-gray-700" />
             <FeedbackForm />
           </div>

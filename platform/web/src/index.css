@@ -716,6 +716,27 @@ header.sticky.top-0 {
     opacity: 0.2;
   }
 }
+
+@keyframes whats-new-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.whats-new-sheet {
+  animation: whats-new-sheet-in 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whats-new-sheet {
+    animation: none;
+  }
+}
 /* ==========================================
    ANALYTICS REPORT (Export PDF = browser print)
    ========================================== */

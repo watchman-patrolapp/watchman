@@ -33,6 +33,13 @@ export async function dismissPermissionsPrimer() {
     /* ignore */
   }
   try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('watchman-permissions-primer-dismissed'));
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
     if (Capacitor.isNativePlatform()) {
       const { Preferences } = await import('@capacitor/preferences');
       await Preferences.set({ key: STORAGE_KEY, value: '1' });

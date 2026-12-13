@@ -1,7 +1,28 @@
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabase/client';
+import { resolvePushDeepLink } from './pushDeepLink';
 
 let listenersAttached = false;
+
+/** Push deep link received before the router host was listening (cold start). */
+let pendingPushPath = '';
+
+export function consumePendingPushPath() {
+  const path = pendingPushPath;
+  pendingPushPath = '';
+  return path;
+}
+
+/** Queue + broadcast a resolved in-app push path for the router host in App.jsx. */
+export function dispatchPushNavigation(path) {
+  if (!path || typeof path !== 'string' || !path.startsWith('/')) return;
+  pendingPushPath = path;
+  try {
+    window.dispatchEvent(new CustomEvent('watchman-push-navigate', { detail: { path } }));
+  } catch {
+    /* host also polls the pending slot on mount */
+  }
+}
 
 /**
  * Registers FCM (Android/iOS) and saves the token to user_push_tokens for the
@@ -49,21 +70,27 @@ export async function registerEmergencyChatPush(userId, options = {}) {
         console.warn('Push registration error:', err);
       });
 
-      // "New Version Available" push (notify-app-update): tapping opens the
-      // Play Store listing instead of a web route.
+      // Tap handling for every sender (warm resume and cold start alike):
+      // resolvePushDeepLink maps the FCM data payload to a Play Store action
+      // ("New Version Available") or an in-app route; anything unknown falls
+      // back to the dashboard instead of doing nothing.
       PushNotifications.addListener('pushNotificationActionPerformed', async (action) => {
         const data = action?.notification?.data ?? {};
-        if (data.type !== 'app_update') return;
-        try {
-          const { openPlayStoreListing } = await import('./appUpdateNative');
-          if (await openPlayStoreListing()) return;
-        } catch {
-          /* fall through to the explicit store URL below */
+        const target = resolvePushDeepLink(data);
+        if (target.kind === 'play-store') {
+          try {
+            const { openPlayStoreListing } = await import('./appUpdateNative');
+            if (await openPlayStoreListing()) return;
+          } catch {
+            /* fall through to the explicit store URL below */
+          }
+          const storeUrl = String(target.storeUrl || data.store_url || '').trim();
+          if (/^https:\/\//i.test(storeUrl)) {
+            window.open(storeUrl, '_blank', 'noopener');
+          }
+          return;
         }
-        const storeUrl = String(data.store_url || '').trim();
-        if (/^https:\/\//i.test(storeUrl)) {
-          window.open(storeUrl, '_blank', 'noopener');
-        }
+        dispatchPushNavigation(target.path);
       });
     }
 
