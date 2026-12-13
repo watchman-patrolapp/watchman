@@ -90,7 +90,7 @@ export function FilterPills({ options, value, onChange }) {
             key={o.id}
             type="button"
             onClick={() => onChange(o.id)}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 font-medium ${
+            className={`inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 py-1.5 font-medium ${
               value === o.id ? "bg-gradient-to-r from-teal-600 to-emerald-600 text-white shadow-sm" : "text-gray-600 hover:text-teal-700 dark:text-gray-300 dark:hover:text-teal-300"
             }`}
           >

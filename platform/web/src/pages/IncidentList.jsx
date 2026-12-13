@@ -8,7 +8,7 @@ import ThemeToggle from "../components/ThemeToggle";
 import Button from "../components/ui/Button";
 import EmptyState from "../components/ui/EmptyState";
 import ErrorState from "../components/ui/ErrorState";
-import Skeleton from "../components/ui/Skeleton";
+import { SkeletonList } from "../components/ui/Skeleton";
 import { 
   FaArrowLeft, 
   FaPrint,
@@ -312,7 +312,7 @@ function IncidentCard({ incident, showAdminDelete, onAdminDelete, deleteBusyId, 
       )}
 
       {/* Footer */}
-      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center gap-2 text-xs text-gray-400 dark:text-gray-500">
+      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-300">
         <FaUser className="w-3 h-3" />
         <span>Reported by {incident.submitted_by_name}</span>
         <span className="mx-1">•</span>
@@ -504,7 +504,7 @@ export default function IncidentList() {
         {/* Content */}
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6">
           {loading ? (
-            <Skeleton lines={6} />
+            <SkeletonList rows={4} />
           ) : incidents.length === 0 ? (
             <EmptyState
               title="No incidents reported yet."

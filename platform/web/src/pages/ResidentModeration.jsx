@@ -3,6 +3,7 @@ import toast from "../utils/notify";
 import { useAuth } from "../auth/useAuth";
 import { canPostAreaBroadcast, homeBackNav } from "../auth/roleMatrix";
 import PageHeader from "../components/layout/PageHeader";
+import { SkeletonList } from "../components/ui/Skeleton";
 import ThemeToggle from "../components/ThemeToggle";
 import { useOrgCapabilities } from "../hooks/useOrgCapabilities";
 import { isRpcNotFoundError } from "../utils/isRpcNotFound";
@@ -314,7 +315,7 @@ export default function ResidentModeration() {
         </div>
 
         {schemaHint ? <p className="text-sm text-amber-800 dark:text-amber-200">{schemaHint}</p> : null}
-        {loading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading.</p> : null}
+        {loading ? <SkeletonList rows={3} /> : null}
 
         {!loading && tab === "broadcast" ? (
           <div className="space-y-4">

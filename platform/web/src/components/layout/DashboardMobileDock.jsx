@@ -147,7 +147,7 @@ export default function DashboardMobileDock({
             !active && !hasAlert
               ? danger
                 ? 'text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                : 'text-gray-600 dark:text-gray-300 hover:text-gray-800 dark:hover:text-gray-100'
               : '';
 
           return (
@@ -161,7 +161,7 @@ export default function DashboardMobileDock({
                     ? `Chat. Patrol ops ${chatSplit.patrolUnread || 0} unread, Neighbours ${chatSplit.neighbourUnread || 0} unread`
                     : undefined
                 }
-                className={`w-full flex flex-col items-center gap-0.5 py-2 px-1 rounded-xl text-[10px] font-semibold uppercase tracking-wide motion-safe:transition-colors ${baseActive} ${baseInactive} ${alertInactive} ${alertActive}`}
+                className={`flex min-h-11 w-full flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl text-[10px] font-semibold uppercase tracking-wide motion-safe:transition-colors ${baseActive} ${baseInactive} ${alertInactive} ${alertActive}`}
               >
                 <span className="relative inline-flex">
                   <Icon className="w-5 h-5" aria-hidden />
@@ -179,7 +179,7 @@ export default function DashboardMobileDock({
                     </span>
                   ) : null}
                 </span>
-                {label}
+                <span className="max-w-full truncate">{label}</span>
               </button>
             </li>
           );

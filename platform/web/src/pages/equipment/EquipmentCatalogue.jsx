@@ -16,6 +16,7 @@ import {
   filterEquipmentCatalogue,
   listEquipmentCatalogue,
 } from "../../utils/equipment";
+import { SkeletonList } from "../../components/ui/Skeleton";
 import EquipmentShell, { EquipmentBanner, EquipmentNotice, FilterPills, SEARCH_INPUT } from "./EquipmentShell";
 import LastUpdatedNote from "../../offline/LastUpdatedNote";
 import { OFFLINE_SCREENS, OFFLINE_WRITE_MESSAGE, isOfflineOrNetworkError } from "../../offline/policy";
@@ -142,7 +143,7 @@ export default function EquipmentCatalogue() {
       ) : null}
       {savedAt ? <LastUpdatedNote savedAt={savedAt} /> : null}
       {hint ? <EquipmentNotice>{hint}</EquipmentNotice> : null}
-      {loading && !items.length ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading equipment...</p> : null}
+      {loading && !items.length ? <SkeletonList rows={3} /> : null}
       {!loading && !hint && shown.length === 0 ? (
         items.length ? (
           <NeedsEmpty title="No gear matches" body="Try another category or search." />

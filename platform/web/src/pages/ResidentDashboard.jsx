@@ -17,7 +17,7 @@ import {
 } from "react-icons/fa";
 import EmptyState from "../components/ui/EmptyState";
 import ErrorState from "../components/ui/ErrorState";
-import Skeleton from "../components/ui/Skeleton";
+import { SkeletonList } from "../components/ui/Skeleton";
 import { supabase } from "../supabase/client";
 import { useAuth } from "../auth/useAuth";
 import { canPreviewResidentHome, canUseHouseholdMode, isHouseholdModeRole } from "../auth/roleMatrix";
@@ -593,13 +593,13 @@ export default function ResidentDashboard() {
             <button
               type="button"
               onClick={() => navigate("/resident/activity")}
-              className="text-xs font-medium text-teal-700 dark:text-teal-400"
+              className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-teal-700 dark:text-teal-300"
             >
               Your reports
             </button>
           </div>
           {activityState === "loading" ? (
-            <Skeleton lines={4} className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" />
+            <SkeletonList rows={3} />
           ) : activityState === "error" ? (
             <ErrorState
               title="Could not load neighbourhood activity"
@@ -631,7 +631,7 @@ export default function ResidentDashboard() {
                           <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
                             {row.incident_type || "Activity"}
                           </p>
-                          <span className="shrink-0 font-mono text-[10px] uppercase text-gray-400">
+                          <span className="shrink-0 font-mono text-[10px] uppercase text-gray-500 dark:text-gray-300">
                             {formatRelativeTime(row.submitted_at)}
                           </span>
                         </div>
@@ -672,7 +672,7 @@ export default function ResidentDashboard() {
           <button
             type="button"
             onClick={signOut}
-            className="shrink-0 text-gray-500 underline transition hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+            className="inline-flex min-h-11 shrink-0 items-center px-2 text-gray-500 underline transition hover:text-red-600 dark:text-gray-300 dark:hover:text-red-300"
           >
             Sign Out
           </button>

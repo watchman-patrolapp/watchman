@@ -1,33 +1,30 @@
-import { useEffect, useState } from "react";
+import useOnlineStatus from "../../hooks/useOnlineStatus";
+import { offlineBannerModel } from "../../utils/networkStatus";
 
-export const OFFLINE_BANNER_COPY = "You’re offline. Some actions will wait until you reconnect.";
+export const OFFLINE_BANNER_COPY = "You're offline — showing cached data";
 
+/**
+ * Thin, non-interactive connectivity strip (pointer-events-none, so it never
+ * covers SOS buttons or navigation). Renders nothing while online, except a
+ * brief "Back online" flash after an offline spell.
+ */
 export default function OfflineBanner() {
-  const [offline, setOffline] = useState(
-    () => typeof navigator !== "undefined" && navigator.onLine === false
-  );
+  const { isOnline, justReconnected, queuedCount } = useOnlineStatus();
+  const model = offlineBannerModel({ isOnline, justReconnected, queuedCount });
 
-  useEffect(() => {
-    const goOnline = () => setOffline(false);
-    const goOffline = () => setOffline(true);
-    window.addEventListener("online", goOnline);
-    window.addEventListener("offline", goOffline);
-    return () => {
-      window.removeEventListener("online", goOnline);
-      window.removeEventListener("offline", goOffline);
-    };
-  }, []);
+  if (!model) return null;
 
-  if (!offline) return null;
-
+  const reconnected = model.variant === "reconnected";
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-0 z-[80] bg-warning px-4 py-3 text-center text-sm font-medium text-white"
-      style={{ paddingTop: "calc(0.75rem + var(--safe-area-top))" }}
+      className={`pointer-events-none fixed inset-x-0 top-0 z-[80] px-4 py-2 text-center text-sm font-medium ${
+        reconnected ? "bg-success text-white" : "bg-warning text-white"
+      }`}
+      style={{ paddingTop: "calc(0.5rem + var(--safe-area-top))" }}
     >
-      {OFFLINE_BANNER_COPY}
+      {model.text}
     </div>
   );
 }
