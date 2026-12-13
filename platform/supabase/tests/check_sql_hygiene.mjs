@@ -12,6 +12,22 @@
  *   2. creates a SECURITY DEFINER function without `SET search_path` in its
  *      header (a later `ALTER FUNCTION ... SET search_path` for the same
  *      function in the same file also satisfies this).
+ *   3. for migrations >= 20261213170000 only: creates a SECURITY DEFINER
+ *      function whose header does not explicitly pin `search_path` to
+ *      exactly `public, pg_temp` or `public, extensions, pg_temp`. The
+ *      same-file ALTER FUNCTION suppression does NOT satisfy this stricter
+ *      rule — the header itself must declare the pin. (This backfill
+ *      migration itself is what pins pre-existing functions; older
+ *      migrations keep rule 2's looser "any SET search_path" standard and
+ *      are never retroactively failed by rule 3.)
+ *
+ * Defensive comparison rule for NEW code (documented here, intentionally
+ * NOT linted — older migrations must not be retroactively failed for it):
+ * when comparing a uuid column/expression against `auth.uid()`, write the
+ * comparison in text space, i.e. `<expr>::text = auth.uid()::text`, rather
+ * than a bare `<expr> = auth.uid()`. The cast keeps the comparison robust
+ * when one side arrives as text (e.g. a JWT claim or a text-typed column in
+ * a policy/RLS expression) and avoids uuid/text operator errors.
  *
  * Older migrations are out of scope: their history is already applied.
  *
@@ -24,6 +40,13 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, "../migrations");
 const MIN_VERSION = "20261211000000";
+// Migrations at/after the search_path backfill must pin SECURITY DEFINER
+// headers to exactly one of the two approved search_path values (rule 3).
+const STRICT_SEARCH_PATH_VERSION = "20261213170000";
+const STRICT_SEARCH_PATH_RES = [
+  /\bSET\s+search_path\s*(?:=|TO)\s+"?public"?\s*,\s+"?pg_temp"?(?!\s*,)/i,
+  /\bSET\s+search_path\s*(?:=|TO)\s+"?public"?\s*,\s+"?extensions"?\s*,\s+"?pg_temp"?(?!\s*,)/i,
+];
 
 /**
  * Blank out SQL comments (`--` line and block comments) while preserving
@@ -167,7 +190,9 @@ for (const name of files) {
     );
   }
 
-  // 2. SECURITY DEFINER without SET search_path
+  // 2/3. SECURITY DEFINER without (an approved) SET search_path
+  const version = name.split("_", 1)[0];
+  const strict = version >= STRICT_SEARCH_PATH_VERSION;
   const fnRe = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\s(]+)/gi;
   for (const m of sql.matchAll(fnRe)) {
     const fnName = m[1];
@@ -182,6 +207,14 @@ for (const name of files) {
     headerEnd = Math.min(headerEnd, 2000);
     const header = rest.slice(0, headerEnd);
     if (!/\bSECURITY\s+DEFINER\b/i.test(header)) continue;
+    if (strict) {
+      if (STRICT_SEARCH_PATH_RES.some((re) => re.test(header))) continue;
+      violations.push(
+        `${name}:${lineAt(sql, m.index)}: SECURITY DEFINER function ${fnName} ` +
+          `must declare SET search_path = public, pg_temp (or public, extensions, pg_temp) in its header`,
+      );
+      continue;
+    }
     if (/\bSET\s+search_path\b/i.test(header)) continue;
     // Suppression: ALTER FUNCTION <name> ... SET search_path in same file.
     const alterFnRe = new RegExp(
