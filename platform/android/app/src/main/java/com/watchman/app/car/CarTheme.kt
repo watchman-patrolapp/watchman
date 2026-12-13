@@ -19,6 +19,12 @@ object CarTheme {
     val accent: CarColor = color(0xFF0D9488, 0xFF2DD4BF)
     val danger: CarColor = color(0xFFB91C1C, 0xFFF87171)
     val sosAction: CarColor = color(0xFFB91C1C, 0xFFDC2626)
+
+    /** Standard host red, for SOS actions only: the host renders it as an unmistakable red button. */
+    val sosRed: CarColor = CarColor.RED
+
+    /** Standard host green, for the patrol check-in action while off patrol. */
+    val goGreen: CarColor = CarColor.GREEN
     val warning: CarColor = color(0xFFD97706, 0xFFFBBF24)
     val info: CarColor = color(0xFF1D4ED8, 0xFF60A5FA)
     val success: CarColor = color(0xFF047857, 0xFF34D399)

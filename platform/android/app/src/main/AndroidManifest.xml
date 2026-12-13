@@ -146,4 +146,6 @@
     <!-- Camera is optional: devices without one (e.g. some tablets/ChromeOS) stay installable. -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
+    <!-- Required for the host to hand CarMapRenderer a Surface (AppManager.setSurfaceCallback); without it the Android Auto map area stays blank. -->
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 </manifest>

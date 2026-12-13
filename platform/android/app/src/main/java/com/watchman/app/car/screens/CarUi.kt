@@ -50,7 +50,7 @@ internal object CarUi {
             .setIcon(CarTheme.icon(ctx, icon, tint))
             .setOnClickListener { onClick() }
         if (background != null) builder.setBackgroundColor(background)
-        if (primary) builder.setFlags(Action.FLAG_PRIMARY)
+        if (primary && ctx.carAppApiLevel >= 4) builder.setFlags(Action.FLAG_PRIMARY)
         return builder.build()
     }
 
@@ -58,21 +58,30 @@ internal object CarUi {
      * An icon-only action for a map action strip (`MapController.setMapActionStrip`).
      *
      * Car App Library 1.7.0 map-strip constraints (`ACTIONS_CONSTRAINTS_MAP`): at most 4 actions,
-     * icon actions only — a custom title counts against a zero title budget and throws. No
-     * background colour (only a primary action may carry one, and the strip needs no primary)
-     * and no primary flag, so just the tinted icon. The host draws these as the vertical
-     * Maps-style button column on the right edge of the map.
+     * icon actions only — a custom title counts against a zero title budget and throws. The
+     * strip allows at most one primary action. A
+     * background is only valid on a primary action, so [background] must come with
+     * [primary] = true (the SOS strip button); every other strip action is just its tinted
+     * icon. The host draws these as the vertical Maps-style button column on the right edge
+     * of the map. `setBackgroundColor` needs no API-level guard (available since library
+     * 1.0.0); `FLAG_PRIMARY`/`setFlags` require Car API level 4, hence the check — the app's
+     * `minCarApiLevel` is 7, so it passes on every host that can run the app at all.
      */
     fun mapAction(
         ctx: CarContext,
         @DrawableRes icon: Int,
         tint: CarColor?,
+        background: CarColor? = null,
+        primary: Boolean = false,
         onClick: () -> Unit,
-    ): Action =
-        Action.Builder()
+    ): Action {
+        val builder = Action.Builder()
             .setIcon(CarTheme.icon(ctx, icon, tint))
             .setOnClickListener { onClick() }
-            .build()
+        if (background != null) builder.setBackgroundColor(background)
+        if (primary && ctx.carAppApiLevel >= 4) builder.setFlags(Action.FLAG_PRIMARY)
+        return builder.build()
+    }
 
     fun message(
         ctx: CarContext,
