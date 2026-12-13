@@ -1,4 +1,4 @@
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from './dateFormat';
 import { parsePatrolTime } from './watchTime';
 
 function parseValidDate(isoOrDate) {

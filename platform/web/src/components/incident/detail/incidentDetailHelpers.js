@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { formatDatePattern } from '../../../utils/dateFormat';
 import { parsePatrolTime } from '../../../utils/watchTime';
 
 export function formatIncidentWhen(value, pattern = 'MMM dd, yyyy HH:mm') {
@@ -7,7 +7,7 @@ export function formatIncidentWhen(value, pattern = 'MMM dd, yyyy HH:mm') {
     const s = String(value || '').trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
       try {
-        return format(new Date(`${s}T12:00:00+02:00`), pattern.includes('HH') ? 'MMM dd, yyyy' : pattern);
+        return formatDatePattern(new Date(`${s}T12:00:00+02:00`), pattern.includes('HH') ? 'MMM dd, yyyy' : pattern);
       } catch {
         return s;
       }
@@ -15,7 +15,7 @@ export function formatIncidentWhen(value, pattern = 'MMM dd, yyyy HH:mm') {
     return '—';
   }
   try {
-    return format(d, pattern);
+    return formatDatePattern(d, pattern);
   } catch {
     return '—';
   }
