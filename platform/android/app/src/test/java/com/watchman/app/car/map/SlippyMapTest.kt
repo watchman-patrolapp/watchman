@@ -237,12 +237,12 @@ class SlippyMapTest {
 
     @Test
     fun displayZoom_drawsTilesLargerWithoutFetchingHigherZoom() {
-        // At the default logical zoom 17 tiles are fetched at z17, drawn at 256 * 1.4 px.
-        assertEquals(17.0, SlippyMap.DEFAULT_ZOOM, 0.0)
+        // At the default logical zoom 16 tiles are fetched at z16, drawn at 256 * 1.4 px.
+        assertEquals(16.0, SlippyMap.DEFAULT_ZOOM, 0.0)
         assertEquals(19.0, SlippyMap.MAX_ZOOM, 0.0)
-        assertEquals(17, SlippyMap.tileZoomFor(SlippyMap.DEFAULT_ZOOM))
+        assertEquals(16, SlippyMap.tileZoomFor(SlippyMap.DEFAULT_ZOOM))
         assertEquals(256.0 * SlippyMap.TILE_DRAW_SCALE, SlippyMap.drawnTileSizePx(SlippyMap.DEFAULT_ZOOM), 0.5)
-        assertEquals(17.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(17.0), 1e-9)
+        assertEquals(16.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(16.0), 1e-9)
     }
 
     @Test

@@ -24,7 +24,7 @@ object SlippyMap {
     const val TILE_SIZE = 256.0
     const val MIN_ZOOM = 11.0
     const val MAX_ZOOM = 19.0
-    const val DEFAULT_ZOOM = 17.0
+    const val DEFAULT_ZOOM = 16.0
 
     /**
      * Tiles are drawn this much larger than their native 256px (screen-space only): the
