@@ -13,6 +13,7 @@ import { isOfflineOrNetworkError } from '../offline/policy'
 import { readProfileSnapshot, saveProfileSnapshot } from '../offline/snapshots'
 import { termsFieldsFromUsersRow, termsSignupMetadataFrom } from '../utils/termsGate'
 import { clearOfflineSession } from '../offline/sessionCleanup'
+import { setChatQueueOwnerId } from '../chat/utils/chatQueueStorage'
 import { syncCarSessionFromAuth } from '../geo/carSessionSync'
 import { attestPlayIntegrity } from '../utils/playIntegrity'
 
@@ -180,6 +181,12 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     userRef.current = user
   }, [user])
+
+  // Scope the offline chat/SOS queue runner to the signed-in user; cleared
+  // on sign-out so a previous account's items never flush under a new one.
+  useEffect(() => {
+    setChatQueueOwnerId(user?.uid || user?.id || null)
+  }, [user?.uid, user?.id])
 
   useEffect(() => {
     profileErrorRef.current = profileError
@@ -588,6 +595,7 @@ export const AuthProvider = ({ children }) => {
 
       if (_event === 'SIGNED_OUT') {
         const previousId = userRef.current?.uid || userRef.current?.id
+        setChatQueueOwnerId(null)
         void clearOfflineSession(previousId)
         if (mounted.current) {
           lastFetchedUid.current = null
@@ -804,6 +812,7 @@ export const AuthProvider = ({ children }) => {
         console.warn('Push token cleanup:', e)
       }
       await withTimeout(clearOfflineSession(userId), 3000).catch(() => {})
+      setChatQueueOwnerId(null)
       try {
         await supabase.auth.signOut()
       } catch (e) {

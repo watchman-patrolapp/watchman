@@ -120,6 +120,9 @@ test("chat queue item keeps the patrol audience and prefers a location row", () 
   assert.equal(item.location_lat, -33.9);
   assert.equal(item.queuedAt, 100);
   assert.equal(item.sender_id, "user-1");
+  assert.equal(item.ownerId, "user-1");
+  assert.equal(item.attempts, 0);
+  assert.equal(item.lastAttemptAt, null);
 
   const textOnly = buildSosChatQueueItem({
     localId: "sos-2",
@@ -152,6 +155,9 @@ test("pending SOS queue item is replayed later and does not add recipients", () 
   assert.deepEqual(item.sos.coords, { latitude: 1, longitude: 2 });
   assert.equal(item.recipients, undefined);
   assert.equal(item.sos.recipients, undefined);
+  assert.equal(item.ownerId, "user-9");
+  assert.equal(item.attempts, 0);
+  assert.equal(item.lastAttemptAt, null);
   assert.throws(() => buildPendingSosQueueItem({}), /localId/);
 });
 

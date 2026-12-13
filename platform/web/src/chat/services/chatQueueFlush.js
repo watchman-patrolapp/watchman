@@ -3,13 +3,20 @@ import { storageService } from './storageService';
 import { MessageType } from '../utils/constants';
 import { queueMediaDelete, queueMediaGet } from '../utils/queueMediaDB';
 import { captureChatError } from '../utils/chatTelemetry';
+import { queueItemOwnerId } from '../utils/chatQueueStorage';
 
 /**
  * Send one queued item (after media restored from IndexedDB if needed).
  * Passes localId as clientMessageId so retries are idempotent in DB.
  * @returns {{ ok: boolean, error?: Error }}
  */
-export async function flushChatQueueItem(raw) {
+export async function flushChatQueueItem(raw, expectedOwnerId) {
+  if (expectedOwnerId !== undefined) {
+    const ownerId = queueItemOwnerId(raw);
+    if (!expectedOwnerId || !ownerId || ownerId !== String(expectedOwnerId)) {
+      return { ok: false, foreign: true, skippedForeign: true, error: new Error('Queue item belongs to a different user') };
+    }
+  }
   const item = { ...raw };
   const localId = item.localId;
   const senderId = item.sender_id;

@@ -105,6 +105,9 @@ export function buildSosChatQueueItem({
   }
   const item = {
     localId,
+    ownerId: user?.id || null,
+    attempts: 0,
+    lastAttemptAt: null,
     sender_id: user?.id || null,
     sender_name: card?.fullName || user?.fullName || user?.email || "Resident",
     sender_avatar: card?.avatarUrl || user?.avatarUrl || null,
@@ -139,6 +142,9 @@ export function buildPendingSosQueueItem({
   }
   return {
     localId,
+    ownerId: user?.id || null,
+    attempts: 0,
+    lastAttemptAt: null,
     type: SOS_PENDING_QUEUE_TYPE,
     is_emergency: true,
     is_critical: true,
