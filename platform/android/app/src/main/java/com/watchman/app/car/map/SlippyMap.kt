@@ -24,7 +24,7 @@ object SlippyMap {
     const val TILE_SIZE = 256.0
     const val MIN_ZOOM = 11.0
     const val MAX_ZOOM = 19.0
-    const val DEFAULT_ZOOM = 18.0
+    const val DEFAULT_ZOOM = 17.0
 
     /**
      * Tiles are drawn this much larger than their native 256px (screen-space only): the
@@ -139,11 +139,41 @@ object SlippyMap {
         return Pair(anchorScreenX + (w.x - centerWorld.x), anchorScreenY + (w.y - centerWorld.y))
     }
 
+    /** Fraction of a pinch's raw zoom-level delta that is applied (damped fingers). */
+    const val PINCH_DAMPING = 0.6
+
+    /** Largest zoom change a single scale event may apply (levels). */
+    const val PINCH_MAX_DELTA = 0.25
+
+    /** |log2(scaleFactor)| at/above this in ONE event is a discrete tap (button/double-tap). */
+    const val PINCH_DISCRETE_THRESHOLD = 0.9
+
     /**
-     * Pinch zoom around a focus point: returns (newZoom, newPanX, newPanY) such that the
-     * world point under the focus stays under the focus. Pan is added to the anchor screen
-     * position by the renderer, so keeping the focus point fixed means the centre drifts the
-     * other way by exactly the world-space delta below.
+     * Zoom-level delta for one host scale event. Pinch factors convert with log2 (never by
+     * multiplying the zoom level itself), are damped by [PINCH_DAMPING] and clamped to
+     * ±[PINCH_MAX_DELTA] so jitter can't jump levels. A single event with
+     * |log2(scaleFactor)| >= [PINCH_DISCRETE_THRESHOLD] (a host zoom button or double-tap
+     * reporting one fixed large factor, not finger travel) is exactly ±1 level. Invalid
+     * factors (<= 0 or non-finite) are jitter and return 0.
+     */
+    fun pinchZoomDelta(scaleFactor: Double): Double {
+        if (!scaleFactor.isFinite() || scaleFactor <= 0.0) return 0.0
+        val rawLevels = log2(scaleFactor)
+        if (rawLevels >= PINCH_DISCRETE_THRESHOLD) return 1.0
+        if (rawLevels <= -PINCH_DISCRETE_THRESHOLD) return -1.0
+        return (rawLevels * PINCH_DAMPING).coerceIn(-PINCH_MAX_DELTA, PINCH_MAX_DELTA)
+    }
+
+    /** Logical zoom after one scale event, clamped to MIN..MAX. */
+    fun zoomForScaleFactor(zoom: Double, scaleFactor: Double): Double =
+        clampZoom(zoom + pinchZoomDelta(scaleFactor))
+
+    /**
+     * Pinch zoom around a focus point by an explicit [zoomDelta] (see [pinchZoomDelta]):
+     * returns (newZoom, newPanX, newPanY) such that the world point under the focus stays
+     * under the focus. Pan is added to the anchor screen position by the renderer, so
+     * keeping the focus point fixed means the centre drifts the other way by exactly the
+     * world-space delta below.
      */
     fun zoomAroundFocus(
         zoom: Double,
@@ -155,10 +185,10 @@ object SlippyMap {
         anchorScreenY: Double,
         centerLat: Double,
         centerLng: Double,
-        scaleFactor: Double,
+        zoomDelta: Double,
     ): Triple<Double, Float, Float> {
-        val newZoom = clampZoom(zoom * scaleFactor)
-        if (newZoom == zoom || scaleFactor <= 0.0) return Triple(zoom, panX, panY)
+        val newZoom = clampZoom(zoom + zoomDelta)
+        if (newZoom == zoom || !zoomDelta.isFinite()) return Triple(zoom, panX, panY)
         val centreOld = latLngToWorldPx(centerLat, centerLng, zoom)
         // World point under the focus at the old zoom.
         val focusWorldOld = WorldPx(
@@ -187,6 +217,28 @@ object SlippyMap {
 
     /** On-screen size (px) one fetched tile is drawn at for logical [zoom]. */
     fun drawnTileSizePx(zoom: Double): Double = TILE_SIZE * 2.0.pow(displayZoom(zoom) - tileZoomFor(zoom))
+
+    /**
+     * Linear interpolation between two fixes for the smoothly gliding dot/follow centre.
+     * [fraction] is clamped to 0..1 (never overshoots the target fix) and longitude takes
+     * the short way across the antimeridian; the result is normalised to (-180, 180].
+     */
+    fun interpolateLatLng(
+        fromLat: Double,
+        fromLng: Double,
+        toLat: Double,
+        toLng: Double,
+        fraction: Double,
+    ): Pair<Double, Double> {
+        val f = if (fraction.isFinite()) fraction.coerceIn(0.0, 1.0) else 0.0
+        var dLng = toLng - fromLng
+        while (dLng > 180.0) dLng -= 360.0
+        while (dLng < -180.0) dLng += 360.0
+        var lng = fromLng + dLng * f
+        while (lng > 180.0) lng -= 360.0
+        while (lng <= -180.0) lng += 360.0
+        return Pair(fromLat + (toLat - fromLat) * f, lng)
+    }
 
     /** How a cached tile bitmap should be painted for the current day/night mode. */
     enum class TileDrawStyle { PLAIN, DARK_FILTER, SKIP }

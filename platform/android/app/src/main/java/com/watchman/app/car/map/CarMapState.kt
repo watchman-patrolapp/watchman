@@ -78,6 +78,17 @@ class CarMapState {
             current = current.copy(zoom = SlippyMap.clampZoom(zoom), panX = panX, panY = panY)
         }
     }
+
+    /** Zoom buttons: exactly [delta] levels (clamped to MIN..MAX), pan untouched. */
+    fun zoomBy(delta: Double) {
+        synchronized(lock) {
+            current = current.copy(zoom = SlippyMap.clampZoom(current.zoom + delta))
+        }
+    }
+
+    fun zoomIn() = zoomBy(1.0)
+
+    fun zoomOut() = zoomBy(-1.0)
 }
 
 /**
@@ -97,6 +108,18 @@ object CarMapRuntime {
 
     fun resetView() {
         state.resetView()
+        poke()
+    }
+
+    /** Zoom-in button: exactly one level (clamped in [CarMapState.zoomIn]). */
+    fun zoomIn() {
+        state.zoomIn()
+        poke()
+    }
+
+    /** Zoom-out button: exactly one level (clamped in [CarMapState.zoomOut]). */
+    fun zoomOut() {
+        state.zoomOut()
         poke()
     }
 }
