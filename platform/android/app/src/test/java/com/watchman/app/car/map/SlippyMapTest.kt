@@ -21,7 +21,7 @@ class SlippyMapTest {
 
     @Test
     fun latLngToWorldPx_roundTrips() {
-        for (zoom in listOf(11.0, 15.0, 18.0)) {
+        for (zoom in listOf(11.0, 15.0, 19.0)) {
             val px = SlippyMap.latLngToWorldPx(joburgLat, joburgLng, zoom)
             val (lat, lng) = SlippyMap.worldPxToLatLng(px.x, px.y, zoom)
             assertEquals(joburgLat, lat, 1e-9)
@@ -47,9 +47,10 @@ class SlippyMapTest {
     }
 
     @Test
-    fun clampZoom_boundsAre11To18() {
+    fun clampZoom_boundsAre11To19() {
         assertEquals(11.0, SlippyMap.clampZoom(3.0), 0.0)
-        assertEquals(18.0, SlippyMap.clampZoom(30.0), 0.0)
+        assertEquals(19.0, SlippyMap.clampZoom(30.0), 0.0)
+        assertEquals(19.0, SlippyMap.clampZoom(19.0), 0.0)
         assertEquals(15.0, SlippyMap.clampZoom(15.0), 0.0)
         assertEquals(15.5, SlippyMap.clampZoom(15.5), 0.0)
     }
@@ -196,7 +197,7 @@ class SlippyMapTest {
             centerLat = joburgLat, centerLng = joburgLng,
             scaleFactor = 1.5,
         )
-        assertEquals(SlippyMap.MAX_ZOOM, zoom, 1e-9) // 15 * 1.5 = 22.5 clamps to 18
+        assertEquals(SlippyMap.MAX_ZOOM, zoom, 1e-9) // 15 * 1.5 = 22.5 clamps to 19
         assertEquals(SlippyMap.MAX_ZOOM, SlippyMap.zoomAroundFocus(
             zoom = 17.5, panX = 0f, panY = 0f,
             focusX = 1400.0, focusY = 540.0,
@@ -235,10 +236,12 @@ class SlippyMapTest {
 
     @Test
     fun displayZoom_drawsTilesLargerWithoutFetchingHigherZoom() {
-        // At logical zoom 17 tiles are still fetched at z17, but drawn at 256 * 1.4 px.
-        assertEquals(17, SlippyMap.tileZoomFor(17.0))
-        assertEquals(256.0 * SlippyMap.TILE_DRAW_SCALE, SlippyMap.drawnTileSizePx(17.0), 0.5)
-        assertEquals(17.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(17.0), 1e-9)
+        // At the default logical zoom 18 tiles are fetched at z18, drawn at 256 * 1.4 px.
+        assertEquals(18.0, SlippyMap.DEFAULT_ZOOM, 0.0)
+        assertEquals(19.0, SlippyMap.MAX_ZOOM, 0.0)
+        assertEquals(18, SlippyMap.tileZoomFor(SlippyMap.DEFAULT_ZOOM))
+        assertEquals(256.0 * SlippyMap.TILE_DRAW_SCALE, SlippyMap.drawnTileSizePx(SlippyMap.DEFAULT_ZOOM), 0.5)
+        assertEquals(18.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(18.0), 1e-9)
     }
 
     @Test
@@ -270,5 +273,7 @@ class SlippyMapTest {
         assertEquals(16, SlippyMap.tileZoomFor(15.6))
         assertEquals(11, SlippyMap.tileZoomFor(11.0))
         assertEquals(18, SlippyMap.tileZoomFor(18.0))
+        assertEquals(19, SlippyMap.tileZoomFor(19.0))
+        assertEquals(19, SlippyMap.tileZoomFor(30.0)) // never fetches beyond z19
     }
 }
