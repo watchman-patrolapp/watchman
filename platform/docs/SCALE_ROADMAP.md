@@ -64,7 +64,7 @@ Weighted against the original phase map: Phases 0–3 and 5b are the bulk of wha
 
 ### Platform vs neighborhood authority
 - `platform_role`: `platform_owner` / `platform_ops` / `platform_support` / `none`.
-- Platform-only: Organizations, Billing, Security memberships, Security insights, Pilot readiness.
+- Platform-only: Organizations, Billing, Security memberships, Security insights. (The pre-launch Pilot readiness board was removed once Watchman went live; Analytics and Billing cover its counts.)
 - Neighborhood staff keep patrol/incident/user/moderation tools.
 - Global app roles: **Main admin** and **Technical support** are platform-wide (not billed as local members). **NW admin** is local per organization.
 - Migrations: `20260815021000`, `20260815023000`, `20260815024000`, `20260815026000`.

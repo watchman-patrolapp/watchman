@@ -19,7 +19,7 @@ import {
 
 /**
  * "Play Integrity Verdicts" panel (public.play_integrity_checks).
- * Rendered ONLY for global app staff / platform staff in AdminDashboard;
+ * Rendered ONLY for global app staff / platform staff on /admin/play-integrity;
  * RLS re-checks the same rule server-side (is_global_app_staff() OR
  * is_platform_staff()) — staff SELECT only, Edge Function writes rows.
  * Read-only inspection while PLAY_INTEGRITY_MODE=log_only: use the recent

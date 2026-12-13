@@ -108,7 +108,9 @@ import {
   EquipmentHandover,
   NeedsAdmin,
   SosEscalationBoard,
-  PilotReadiness,
+  AdminCountries,
+  AdminPushVersionAlert,
+  AdminPlayIntegrity,
   RoleAccessGuide,
   ChooseArea,
   FindWatch,
@@ -1047,12 +1049,34 @@ export default function AppRoutes() {
         <Route path="/admin/sos" element={<Navigate to="/sos" replace />} />
 
         <Route
-          path="/admin/pilot-readiness"
+          path="/admin/countries"
           element={
             <PrivateRoute>
-              <RequirePlatformRole>
-                <PilotReadiness />
-              </RequirePlatformRole>
+              <RequireRole allowedRoles={GLOBAL_APP_ROLES} allowPlatformConsole>
+                <AdminCountries />
+              </RequireRole>
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/admin/push-version-alert"
+          element={
+            <PrivateRoute>
+              <RequireRole allowedRoles={GLOBAL_APP_ROLES} allowPlatformConsole>
+                <AdminPushVersionAlert />
+              </RequireRole>
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/admin/play-integrity"
+          element={
+            <PrivateRoute>
+              <RequireRole allowedRoles={GLOBAL_APP_ROLES} allowPlatformConsole>
+                <AdminPlayIntegrity />
+              </RequireRole>
             </PrivateRoute>
           }
         />
