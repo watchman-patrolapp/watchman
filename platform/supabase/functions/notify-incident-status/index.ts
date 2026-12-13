@@ -18,7 +18,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SignJWT, importPKCS8 } from "https://esm.sh/jose@5.2.3";
-import { getServiceRoleKey, requireWebhookSecret } from "../_shared/auth.ts";
+import { corsHeaders, getServiceRoleKey, requireWebhookSecret } from "../_shared/auth.ts";
 import { channelIdForNotificationKind } from "../_shared/notificationChannels.ts";
 
 function toLabel(status: string) {
@@ -54,7 +54,10 @@ async function filterByNotifyPrefs(supabase: any, userIds: string[], kind: strin
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const headers = corsHeaders(req);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers });
 
   const denied = requireWebhookSecret(
     req,
@@ -69,7 +72,7 @@ Deno.serve(async (req) => {
     console.error("notify-incident-status: missing service role key");
     return new Response(JSON.stringify({ error: "Server misconfigured" }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
   const supabase = createClient(supabaseUrl, serviceRole);
@@ -80,7 +83,7 @@ Deno.serve(async (req) => {
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), {
       status: 400,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -95,7 +98,7 @@ Deno.serve(async (req) => {
   if (!incidentId || !reporterId || !newStatus || newStatus === oldStatus) {
     return new Response(JSON.stringify({ ok: true, skipped: true }), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -119,13 +122,13 @@ Deno.serve(async (req) => {
     console.error("notify-incident-status prefs filter failed:", err);
     return new Response(JSON.stringify({ ok: false, error: "prefs_filter_failed" }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
   if (!prefRecipients.length) {
     return new Response(JSON.stringify({ ok: true, sent: 0, reason: "muted" }), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
     console.error("user_push_tokens:", tokenErr.message);
     return new Response(JSON.stringify({ ok: false, error: tokenErr.message }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -145,7 +148,7 @@ Deno.serve(async (req) => {
   if (!tokens.length) {
     return new Response(JSON.stringify({ ok: true, sent: 0 }), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -155,7 +158,7 @@ Deno.serve(async (req) => {
   if (!projectId || !clientEmail || !privateKeyRaw) {
     return new Response(JSON.stringify({ ok: true, skipped: true, reason: "fcm_not_configured" }), {
       status: 200,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -191,7 +194,7 @@ Deno.serve(async (req) => {
     console.error("FCM auth failed:", e);
     return new Response(JSON.stringify({ ok: false, error: "fcm_auth_failed" }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...headers, "Content-Type": "application/json" },
     });
   }
 
@@ -256,6 +259,6 @@ Deno.serve(async (req) => {
 
   return new Response(JSON.stringify({ ok: true, sent, attempted: tokens.length }), {
     status: 200,
-    headers: { "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json" },
   });
 });

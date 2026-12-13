@@ -1,8 +1,9 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { getServiceRoleKey, requireCronSecret } from '../_shared/auth.ts'
+import { corsHeaders, getServiceRoleKey, requireCronSecret } from '../_shared/auth.ts'
 
-async function resolveOrganizationId(supabase, patrol) {
+// deno-lint-ignore no-explicit-any
+async function resolveOrganizationId(supabase: any, patrol: any) {
   if (patrol?.organization_id) return patrol.organization_id
 
   if (patrol?.user_id) {
@@ -23,7 +24,7 @@ async function resolveOrganizationId(supabase, patrol) {
       .eq('type', 'nw_group')
       .or(`name.ilike.${short},name.ilike.${short}%`)
       .limit(5)
-    const exact = (byName || []).find((o) => String(o.name || '').trim().toLowerCase() === short)
+    const exact = (byName || []).find((o: { name?: unknown }) => String(o.name || '').trim().toLowerCase() === short)
     if (exact?.id) return exact.id
     if (byName?.[0]?.id) return byName[0].id
   }
@@ -33,7 +34,7 @@ async function resolveOrganizationId(supabase, patrol) {
 }
 
 /** Match client watchTime.parsePatrolTime for Postgres timestamp strings. */
-function parsePatrolTime(value) {
+function parsePatrolTime(value: unknown) {
   if (value == null || value === '') return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
   const raw = String(value).trim()
@@ -50,8 +51,11 @@ function parsePatrolTime(value) {
 const PATROL_MAX_MS = Math.round(2.5 * 60 * 60 * 1000)
 
 serve(async (req) => {
+  const headers = corsHeaders(req)
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+
   if (req.method !== 'POST') {
-    return new Response('Method not allowed', { status: 405 })
+    return new Response('Method not allowed', { status: 405, headers })
   }
 
   const denied = requireCronSecret(req)
@@ -64,7 +68,7 @@ serve(async (req) => {
       console.error('auto-end-patrols: missing SUPABASE_URL or service role key')
       return new Response(JSON.stringify({ error: 'Server misconfigured' }), {
         status: 500,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
     const supabase = createClient(supabaseUrl, serviceRoleKey)
@@ -79,7 +83,7 @@ serve(async (req) => {
     if (fetchError) throw fetchError
 
     if (!oldPatrols || oldPatrols.length === 0) {
-      return new Response('No stale patrols found', { status: 200 })
+      return new Response('No stale patrols found', { status: 200, headers })
     }
 
     let ended = 0
@@ -121,12 +125,12 @@ serve(async (req) => {
       ended += 1
     }
 
-    return new Response(`Auto-ended ${ended} patrols`, { status: 200 })
+    return new Response(`Auto-ended ${ended} patrols`, { status: 200, headers })
   } catch (err) {
     console.error('auto-end-patrols failed:', err)
     return new Response(JSON.stringify({ error: 'Internal error' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     })
   }
 })

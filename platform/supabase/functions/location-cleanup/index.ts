@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.39.7';
-import { getServiceRoleKey, requireCronSecret } from '../_shared/auth.ts';
+import { corsHeaders, getServiceRoleKey, requireCronSecret } from '../_shared/auth.ts';
 
 const HARD_DELETE_BATCH_SIZE = 200;
 const HARD_DELETE_MAX_BATCHES = 50;
@@ -55,10 +55,13 @@ async function hardDeleteOlderThan(
 }
 
 Deno.serve(async (req): Promise<Response> => {
+  const headers = corsHeaders(req);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), {
       status: 405,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     });
   }
 
@@ -83,7 +86,7 @@ Deno.serve(async (req): Promise<Response> => {
       console.error('location-cleanup: missing SUPABASE_URL or service role key');
       return new Response(JSON.stringify({ error: 'Server misconfigured' }), {
         status: 500,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       });
     }
 
@@ -240,13 +243,13 @@ Deno.serve(async (req): Promise<Response> => {
     }
 
     return new Response(JSON.stringify(result), {
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     });
   } catch (error) {
     console.error('Fatal location-cleanup error:', error);
     return new Response(JSON.stringify({ success: false, error: 'Internal error' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json' },
     });
   }
 });
