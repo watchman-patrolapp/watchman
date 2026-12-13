@@ -1,6 +1,7 @@
 package com.watchman.app.car
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -53,6 +54,7 @@ object CarLocation {
      * batching); older APIs get the 1s minimum-time form. Returns false when permission
      * is missing or no provider is available. Caller must [stopLiveUpdates].
      */
+    @SuppressLint("MissingPermission") // hasPermission() is checked first; revoked mid-call throws and is caught below.
     fun startLiveUpdates(context: Context, listener: LocationListener): Boolean {
         if (!hasPermission(context)) return false
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
@@ -63,15 +65,18 @@ object CarLocation {
         }
         return try {
             if (Build.VERSION.SDK_INT >= 31) {
-                val request = LocationRequest.Builder(LocationRequest.QUALITY_HIGH_ACCURACY)
-                    .setIntervalMillis(LIVE_INTERVAL_MS)
+                val request = LocationRequest.Builder(LIVE_INTERVAL_MS)
+                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
                     .setMinUpdateIntervalMillis(LIVE_MIN_INTERVAL_MS)
                     .setMaxUpdateDelayMillis(0)
                     .build()
-                manager.requestLocationUpdates(provider, request, listener, Looper.getMainLooper())
-            } else {
+                manager.requestLocationUpdates(provider, request, ContextCompat.getMainExecutor(context), listener)
+            } else if (Build.VERSION.SDK_INT >= 26) {
                 @Suppress("DEPRECATION")
                 manager.requestLocationUpdates(provider, LIVE_INTERVAL_MS, 0f, listener, Looper.getMainLooper())
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestLocationUpdates(provider, LIVE_INTERVAL_MS, 0f, listener)
             }
             true
         } catch (ignored: Exception) {

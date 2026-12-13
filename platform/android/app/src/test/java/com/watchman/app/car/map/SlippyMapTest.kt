@@ -3,6 +3,7 @@ package com.watchman.app.car.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
 class SlippyMapTest {
 
@@ -276,8 +277,8 @@ class SlippyMapTest {
         assertEquals(1.0, SlippyMap.pinchZoomDelta(2.0), 0.0)
         assertEquals(-1.0, SlippyMap.pinchZoomDelta(0.5), 0.0)
         // Just below the discrete threshold the per-event cap still applies.
-        assertEquals(0.25, SlippyMap.pinchZoomDelta(kotlin.math.pow(2.0, 0.8)), 1e-9)
-        assertEquals(-0.25, SlippyMap.pinchZoomDelta(kotlin.math.pow(2.0, -0.8)), 1e-9)
+        assertEquals(0.25, SlippyMap.pinchZoomDelta(2.0.pow(0.8)), 1e-9)
+        assertEquals(-0.25, SlippyMap.pinchZoomDelta(2.0.pow(-0.8)), 1e-9)
         // Jitter/invalid factors change nothing.
         assertEquals(0.0, SlippyMap.pinchZoomDelta(0.0), 0.0)
         assertEquals(0.0, SlippyMap.pinchZoomDelta(-2.0), 0.0)

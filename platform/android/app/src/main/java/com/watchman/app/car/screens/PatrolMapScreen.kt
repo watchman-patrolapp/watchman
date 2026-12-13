@@ -166,6 +166,7 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         snapshot = CarPatrolStateStore.read(carContext)
         inFlight = true
         lastFetchMs = System.currentTimeMillis()
+        val fix = lastFix
         repository.dashboard(fix?.lat, fix?.lng) { result ->
             inFlight = false
             if (lifecycle.currentState == Lifecycle.State.DESTROYED) return@dashboard
