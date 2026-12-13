@@ -23,7 +23,7 @@ object SlippyMap {
     const val TILE_SIZE = 256.0
     const val MIN_ZOOM = 11.0
     const val MAX_ZOOM = 18.0
-    const val DEFAULT_ZOOM = 15.0
+    const val DEFAULT_ZOOM = 16.0
 
     /** Web Mercator diverges at the poles; slippy maps clamp to this latitude. */
     private const val MAX_LATITUDE = 85.05112878
