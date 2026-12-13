@@ -20,7 +20,6 @@ data class WidgetState(
     val onlineCount: Int = 0,
     /** Cached avatar file names (up to 3); "" means draw the placeholder. */
     val avatarFiles: List<String> = emptyList(),
-    val patrolActive: Boolean = false,
     val alertTitle: String? = null,
     val alertStreet: String? = null,
     val alertAtMs: Long? = null,
@@ -76,7 +75,6 @@ object WidgetStateStore {
         s.distanceKm?.let { o.put("distanceKm", it) }
         o.put("onlineCount", s.onlineCount)
         o.put("avatarFiles", JSONArray(s.avatarFiles))
-        o.put("patrolActive", s.patrolActive)
         s.alertTitle?.let { o.put("alertTitle", it) }
         s.alertStreet?.let { o.put("alertStreet", it) }
         s.alertAtMs?.let { o.put("alertAtMs", it) }
@@ -100,7 +98,6 @@ object WidgetStateStore {
             distanceKm = if (o.has("distanceKm")) o.optDouble("distanceKm") else null,
             onlineCount = o.optInt("onlineCount", 0),
             avatarFiles = files,
-            patrolActive = o.optBoolean("patrolActive", false),
             alertTitle = str(o, "alertTitle"),
             alertStreet = str(o, "alertStreet"),
             alertAtMs = if (o.has("alertAtMs")) o.optLong("alertAtMs") else null,
