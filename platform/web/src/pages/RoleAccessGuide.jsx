@@ -16,7 +16,7 @@ const CAPABILITY_LABELS = [
 const PLATFORM_ROLE_EXPLANATION = [
   {
     role: "platform_owner",
-    description: "Global business owner role. Can govern billing, organization allocations, pilot readiness, and platform role assignment.",
+    description: "Global business owner role. Can govern billing, organization allocations, and platform role assignment.",
   },
   {
     role: "platform_ops",

@@ -81,7 +81,9 @@ export const EquipmentAdminMaintenance = lazy(() => import("../pages/equipment/a
 export const EquipmentHandover = lazy(() => import("../pages/equipment/EquipmentHandover"));
 export const NeedsAdmin = lazy(() => import("../pages/admin/NeedsAdmin"));
 export const SosEscalationBoard = lazy(() => import("../pages/SosEscalationBoard"));
-export const PilotReadiness = lazy(() => import("../pages/PilotReadiness"));
+export const AdminCountries = lazy(() => import("../pages/AdminCountries"));
+export const AdminPushVersionAlert = lazy(() => import("../pages/AdminPushVersionAlert"));
+export const AdminPlayIntegrity = lazy(() => import("../pages/AdminPlayIntegrity"));
 export const RoleAccessGuide = lazy(() => import("../pages/RoleAccessGuide"));
 export const ChooseArea = lazy(() => import("../pages/ChooseArea"));
 export const FindWatch = lazy(() => import("../pages/FindWatch"));
