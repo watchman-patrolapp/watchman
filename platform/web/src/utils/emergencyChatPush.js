@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabase/client';
+import { openPlayStoreListing } from './appUpdateNative';
 import { resolvePushDeepLink } from './pushDeepLink';
 
 let listenersAttached = false;
@@ -79,7 +80,6 @@ export async function registerEmergencyChatPush(userId, options = {}) {
         const target = resolvePushDeepLink(data);
         if (target.kind === 'play-store') {
           try {
-            const { openPlayStoreListing } = await import('./appUpdateNative');
             if (await openPlayStoreListing()) return;
           } catch {
             /* fall through to the explicit store URL below */

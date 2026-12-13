@@ -2,8 +2,6 @@
  * Building blocks for the platform analytics page. Light mode follows the "Option C" cards;
  * dark mode switches to the dense control-room look (Option B) through Tailwind `dark:` classes.
  */
-import { Sparkline } from "./AnalyticsCharts";
-
 export function Panel({ title, subtitle, action, children, className = "" }) {
   return (
     <section
@@ -52,31 +50,6 @@ export function DeltaPill({ delta, className = "" }) {
       <span aria-hidden>{arrow}</span>
       {delta.text}
     </span>
-  );
-}
-
-export function KpiCard({ kpi, series }) {
-  const sparkColor = kpi.delta?.good === false ? "#dc2626" : "#0d9488";
-  return (
-    <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm lg:p-5 dark:rounded-[10px] dark:border-slate-800 dark:bg-gradient-to-b dark:from-slate-900 dark:to-[#0b1322] dark:p-3 dark:shadow-none">
-      <div className="flex items-start justify-between gap-2">
-        <p className="dark:text-[10px] dark:font-semibold dark:uppercase dark:tracking-[0.1em] dark:text-slate-400 text-xs font-medium text-gray-500 lg:text-sm">{kpi.label}</p>
-        <span className="hidden sm:inline-flex dark:sm:hidden">
-          <DeltaPill delta={kpi.delta} />
-        </span>
-      </div>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-gray-900 tabular-nums lg:text-3xl dark:text-[26px] dark:text-white">{kpi.value}</p>
-      <div className="sm:hidden dark:sm:block">
-        <DeltaPill delta={kpi.delta} />
-        <span className="ml-1 hidden text-[11px] text-slate-500 dark:inline">vs prev</span>
-      </div>
-      <p className="mt-0.5 truncate text-[11px] text-gray-500 lg:text-xs dark:text-slate-500" title={kpi.sub}>
-        {kpi.sub}
-      </p>
-      <div className="mt-2 h-8 dark:h-7">
-        {kpi.spark && series?.length > 1 ? <Sparkline data={series} dataKey={kpi.spark} color={sparkColor} /> : null}
-      </div>
-    </div>
   );
 }
 

@@ -58,9 +58,12 @@ export default defineConfig(({ mode }) => {
       !isCapacitor &&
         VitePWA({
           registerType: 'autoUpdate',
+          // Only the app shell is precached (see globPatterns below): the
+          // entry/runtime chunks, CSS, fonts and the manifest icons.
+          // apple-touch-icon.png stays in public/ for iOS home-screen installs
+          // but is not precached on every visit.
           includeAssets: [
             'favicon.ico',
-            'apple-touch-icon.png',
             'mask-icon.svg',
             'app-mark.png',
             'offline.html',
@@ -82,20 +85,41 @@ export default defineConfig(({ mode }) => {
             navigateFallbackDenylist: [/^\/_/, /\/[^/?]+\.[^/]+$/],
             // OSM tiles stay on the browser HTTP cache. Opaque cross-origin tile
             // responses break CacheFirst.
-            globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webp}'],
-            // Export-only libraries (about 2 MB together) are loaded with dynamic
-            // import() when an admin exports. Keep them out of the install download
-            // and cache them on first use instead (runtimeCaching below).
-            globIgnores: ['**/exceljs*.js', '**/html2pdf*.js'],
+            // Shell only: index.html, the entry chunk (assets/index-*.js),
+            // the bundler runtime, the entry CSS and the manifest document.
+            // Fonts/manifest icons/offline.html arrive via includeAssets above.
+            // Every other hashed chunk (lazy pages, exceljs/html2pdf, maps) is
+            // cached on first use by runtimeCaching below instead of bloating
+            // the service-worker install download.
+            // offline.html and manifest.webmanifest come from includeAssets /
+            // the manifest option, so they are not repeated here.
+            globPatterns: [
+              'index.html',
+              'assets/index-*.js',
+              'assets/index-*.css',
+              'assets/rolldown-runtime-*.js',
+            ],
             runtimeCaching: [
               {
-                // Same-origin, content-hashed files, so a cached copy never goes stale.
+                // Export-only libraries (about 2 MB together) are loaded with
+                // dynamic import() when an admin exports.
                 urlPattern: ({ sameOrigin, url }) =>
                   sameOrigin && /\/assets\/(exceljs|html2pdf)[^/]*\.js$/.test(url.pathname),
                 handler: 'CacheFirst',
                 options: {
                   cacheName: 'export-libs',
                   expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                },
+              },
+              {
+                // Remaining same-origin, content-hashed JS chunks (lazy pages
+                // and shared chunks), so a cached copy never goes stale.
+                urlPattern: ({ sameOrigin, url }) =>
+                  sameOrigin && /\/assets\/[^/]+\.js$/.test(url.pathname),
+                handler: 'CacheFirst',
+                options: {
+                  cacheName: 'hashed-js',
+                  expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30 },
                 },
               },
             ],

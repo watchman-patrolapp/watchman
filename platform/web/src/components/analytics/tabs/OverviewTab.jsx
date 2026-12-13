@@ -1,7 +1,7 @@
 import { formatSeconds } from "../../../utils/analytics";
 import { buildKpis, buildNeedsAttention, formatCount, formatMinutes, hasAnyValue } from "../../../utils/analyticsView";
-import { Bars } from "../AnalyticsCharts";
-import { AttentionList, EmptyChart, KpiCard, MiniStat, Panel } from "../AnalyticsUi";
+import { Bars, KpiCard } from "../AnalyticsCharts";
+import { AttentionList, EmptyChart, MiniStat, Panel } from "../AnalyticsUi";
 import WatchTable from "../WatchTable";
 import { TrendOrEmpty, useSeries } from "./shared";
 

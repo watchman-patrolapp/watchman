@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import QRCode from "qrcode";
 import { FaPrint } from "react-icons/fa";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../auth/useAuth";
@@ -54,11 +53,17 @@ export default function EquipmentAdminLabels() {
       setUnits(rows);
       setSelected(new Set(rows.map((u) => u.id)));
       const origin = window.location.origin;
-      const entries = await Promise.all(
-        rows.map(async (u) => [u.id, await QRCode.toDataURL(equipmentQrUrl(origin, u.qr_token), { margin: 1, width: 240, errorCorrectionLevel: "M" })]),
-      );
-      if (!alive) return;
-      setQr(Object.fromEntries(entries));
+      try {
+        const { default: QRCode } = await import("qrcode");
+        const entries = await Promise.all(
+          rows.map(async (u) => [u.id, await QRCode.toDataURL(equipmentQrUrl(origin, u.qr_token), { margin: 1, width: 240, errorCorrectionLevel: "M" })]),
+        );
+        if (!alive) return;
+        setQr(Object.fromEntries(entries));
+      } catch {
+        if (!alive) return;
+        setHint("Could not make the QR codes. Please try again.");
+      }
       setLoading(false);
     });
     return () => {

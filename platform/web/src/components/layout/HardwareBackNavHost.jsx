@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { App } from '@capacitor/app';
 import { useAuth } from '../../auth/useAuth';
 import { homePathForRole } from '../../auth/roleMatrix';
 
@@ -46,21 +45,30 @@ export default function HardwareBackNavHost() {
 
     if (Capacitor.isNativePlatform()) {
       let sub;
-      void App.addListener('backButton', () => {
-        const p = pathRef.current;
-        if (isAuthPath(p) || isBackNavigationExcluded(p)) {
-          window.history.back();
+      let cancelled = false;
+      void (async () => {
+        const { App } = await import('@capacitor/app');
+        if (cancelled) return;
+        const handle = await App.addListener('backButton', () => {
+          const p = pathRef.current;
+          if (isAuthPath(p) || isBackNavigationExcluded(p)) {
+            window.history.back();
+            return;
+          }
+          if (isRoleHome(p, homePath)) {
+            void App.exitApp();
+            return;
+          }
+          navigate(homePath, { replace: true });
+        });
+        if (cancelled) {
+          void handle?.remove();
           return;
         }
-        if (isRoleHome(p, homePath)) {
-          void App.exitApp();
-          return;
-        }
-        navigate(homePath, { replace: true });
-      }).then((handle) => {
         sub = handle;
-      });
+      })();
       return () => {
+        cancelled = true;
         void sub?.remove();
       };
     }

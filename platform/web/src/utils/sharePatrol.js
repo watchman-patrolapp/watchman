@@ -7,7 +7,6 @@
  * The patrol is marked shared only when the share sheet / WhatsApp actually opened:
  * an AbortError (user dismissed the share sheet) never marks.
  */
-import { toBlob } from "html-to-image";
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "../supabase/client";
 import { buildShareCaption, shareImageFileName } from "./patrolFormat";
@@ -27,6 +26,7 @@ export async function renderShareCardBlob(node) {
   await waitForFonts();
   // Two frames so a freshly mounted card has laid out.
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const { toBlob } = await import("html-to-image");
   const blob = await toBlob(node, {
     pixelRatio: SHARE_PIXEL_RATIO,
     cacheBust: true,
