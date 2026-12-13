@@ -15,6 +15,7 @@ import AdminPatrolRoutesSection from '../components/admin/AdminPatrolRoutesSecti
 import HouseholdsAwayCard from '../components/patrol/HouseholdsAwayCard';
 import CountriesAdminSection from '../components/admin/CountriesAdminSection';
 import AppUpdatePushPanel from '../components/admin/AppUpdatePushPanel';
+import PlayIntegrityPanel from '../components/admin/PlayIntegrityPanel';
 import { enrichPatrolRowsWithAvatars } from '../utils/enrichPatrolAvatars';
 import PatrollerPhotoPreview from '../components/patrol/PatrollerPhotoPreview';
 import { ChartSkeleton, StatCard, SectionCard } from '../components/admin/dashboard/AdminDashboardWidgets';
@@ -646,6 +647,12 @@ export default function AdminDashboard() {
         {canManageCountries ? (
           <SectionCard title="📣 Push New Version Alert">
             <AppUpdatePushPanel />
+          </SectionCard>
+        ) : null}
+
+        {canManageCountries ? (
+          <SectionCard title="🛡️ Play Integrity Verdicts">
+            <PlayIntegrityPanel />
           </SectionCard>
         ) : null}
 
