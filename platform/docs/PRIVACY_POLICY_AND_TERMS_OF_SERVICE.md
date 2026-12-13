@@ -153,7 +153,7 @@ You must be at least **18** years old and capable of entering a binding agreemen
 
 ## 4. Subscriptions and fees
 
-Subscription fees are billed as agreed with your community or organisation (**currently in the range of R200–R600 per month** depending on community size, subject to change with notice). Non-payment may result in suspension or termination of access. Payment processing will be described at checkout when **Stripe** is enabled.
+Residents are **always free**. Organisations (neighbourhood watches and security companies) receive a **6-month free trial**, followed by an optional grace period, after which an **annual B2B subscription** applies, billed to the organisation (not to individual residents) by invoice outside the app via **EFT, cash or PayPal**. There are **no in-app purchases** and no charges are taken in the app. Non-payment may result in editing features becoming read-only until renewal; SOS/emergency flows and resident access are never gated by billing state. Annual fee bands depend on organisation type and patroller/staff numbers, may have a custom price agreed with the organisation, and may change with notice.
 
 ## 5. Acceptable use
 

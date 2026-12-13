@@ -41,6 +41,8 @@ import { canManageEquipment as canManageEquipmentRole, equipmentAdminBadgeCount 
 import { useEquipmentPendingCounts } from '../hooks/useEquipmentPendingCounts';
 import { useNewWishlistOffersCount } from '../hooks/useNewWishlistOffersCount';
 import { countPendingPatrollerRequests } from '../utils/residentVerification';
+import OrgBillingBanner from '../components/billing/OrgBillingBanner';
+import { useOrgEntitlement } from '../hooks/useOrgEntitlement';
 
 import { friendlyError } from "../utils/friendlyError";
 const adminCharts = () => import('../components/admin/AdminPatrolCharts');
@@ -52,6 +54,7 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const { activeOrganizationId, activeOrganization } = useActiveOrganization();
   const { scope } = useScopedOrganization();
+  const { entitlement: orgBillingEntitlement } = useOrgEntitlement(activeOrganizationId);
 
   // Role guard (skip until public.users.role is loaded — not JWT "authenticated")
   useEffect(() => {
@@ -578,6 +581,7 @@ export default function AdminDashboard() {
             <p className="text-sm text-gray-500 dark:text-gray-400">{displayWatchAreaName(activeOrganization.name)}</p>
           ) : null}
           <AreaContextBar />
+          <OrgBillingBanner entitlement={orgBillingEntitlement} orgName={activeOrganization?.name} />
           <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
             <AppNotificationBell variant="toolbar" />
             <ThemeToggle variant="toolbar" />
