@@ -44,14 +44,12 @@ class CarMapRenderer(
     private val appContext = context.applicationContext ?: context
     private val tileStore = TileStore(appContext)
 
-    // Attribution plus installed app version ("· v1.0.15 (24)"), read once at construction.
+    // Attribution plus installed app versionCode only ("· v24"), read once at construction.
     // BuildConfig is not generated for this module (no buildFeatures.buildConfig), so go
     // via PackageManager; falls back to the plain attribution if the lookup fails.
     private val attributionLabel: String = try {
         val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-        val name = info.versionName
-        if (name.isNullOrBlank()) ATTRIBUTION
-        else "$ATTRIBUTION · v$name (${PackageInfoCompat.getLongVersionCode(info)})"
+        "$ATTRIBUTION · v${PackageInfoCompat.getLongVersionCode(info)}"
     } catch (ignored: Exception) {
         ATTRIBUTION
     }
