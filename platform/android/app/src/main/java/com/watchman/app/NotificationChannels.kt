@@ -1,6 +1,7 @@
 package com.watchman.app
 
 import android.annotation.TargetApi
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -65,7 +66,7 @@ object NotificationChannels {
             name = "SOS & Emergency Alerts",
             description = "SOS, panic and emergency alerts. Always plays an alarm sound and bypasses Do Not Disturb.",
             importance = NotificationManager.IMPORTANCE_HIGH,
-            visibility = NotificationManager.VISIBILITY_PUBLIC,
+            visibility = Notification.VISIBILITY_PUBLIC,
             sound = SoundKind.ALARM,
             bypassDnd = true,
             vibrationEnabled = true,
@@ -77,7 +78,7 @@ object NotificationChannels {
             name = "Patrol & Neighbourhood Chat",
             description = "Patrol and neighbourhood chat messages.",
             importance = NotificationManager.IMPORTANCE_HIGH,
-            visibility = NotificationManager.VISIBILITY_PRIVATE,
+            visibility = Notification.VISIBILITY_PRIVATE,
             sound = SoundKind.DEFAULT_NOTIFICATION,
             bypassDnd = false,
             vibrationEnabled = true,
@@ -89,7 +90,7 @@ object NotificationChannels {
             name = "Updates & General Notices",
             description = "Report updates, neighbourhood notices, app updates and account notices.",
             importance = NotificationManager.IMPORTANCE_DEFAULT,
-            visibility = NotificationManager.VISIBILITY_PRIVATE,
+            visibility = Notification.VISIBILITY_PRIVATE,
             sound = SoundKind.DEFAULT_NOTIFICATION,
             bypassDnd = false,
             vibrationEnabled = false,

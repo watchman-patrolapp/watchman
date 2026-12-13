@@ -1,5 +1,6 @@
 package com.watchman.app
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.graphics.Color
 import org.junit.Assert.assertArrayEquals
@@ -41,7 +42,7 @@ class NotificationChannelsTest {
         val sos = spec(NotificationChannels.SOS_CHANNEL_ID)
         assertEquals("SOS & Emergency Alerts", sos.name)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, sos.importance)
-        assertEquals(NotificationManager.VISIBILITY_PUBLIC, sos.visibility)
+        assertEquals(Notification.VISIBILITY_PUBLIC, sos.visibility)
         assertEquals(NotificationChannels.SoundKind.ALARM, sos.sound)
         assertTrue(sos.bypassDnd)
         assertTrue(sos.vibrationEnabled)
@@ -54,7 +55,7 @@ class NotificationChannelsTest {
         val chat = spec(NotificationChannels.CHAT_CHANNEL_ID)
         assertEquals("Patrol & Neighbourhood Chat", chat.name)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, chat.importance)
-        assertEquals(NotificationManager.VISIBILITY_PRIVATE, chat.visibility)
+        assertEquals(Notification.VISIBILITY_PRIVATE, chat.visibility)
         assertEquals(NotificationChannels.SoundKind.DEFAULT_NOTIFICATION, chat.sound)
         assertFalse(chat.bypassDnd)
         assertTrue(chat.vibrationEnabled)
