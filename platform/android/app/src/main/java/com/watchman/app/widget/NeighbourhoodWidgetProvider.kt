@@ -10,7 +10,7 @@ import com.watchman.app.R
 import com.watchman.app.car.CarLogic
 import com.watchman.app.car.CarSessionStore
 
-/** Watchman Neighbourhood. For residents; shows an anonymous patrol light, never who is on patrol. */
+/** Watchman Neighbourhood. For residents; neutral status with latest alert/notice, SOS and quick report. Never shows patrol presence. */
 class NeighbourhoodWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -74,7 +74,6 @@ object NeighbourhoodWidgetRenderer {
 
         if (!signedIn) {
             rv.setViewVisibility(R.id.wr_org, View.GONE)
-            rv.setViewVisibility(R.id.wr_patrol, View.GONE)
             rv.setViewVisibility(R.id.wr_card, View.GONE)
             rv.setViewVisibility(R.id.wr_buttons, View.GONE)
             rv.setViewVisibility(R.id.wr_message, View.VISIBLE)
@@ -86,7 +85,6 @@ object NeighbourhoodWidgetRenderer {
         }
 
         rv.setViewVisibility(R.id.wr_message, View.GONE)
-        rv.setViewVisibility(R.id.wr_patrol, View.VISIBLE)
         rv.setViewVisibility(R.id.wr_card, View.VISIBLE)
         rv.setViewVisibility(R.id.wr_buttons, View.VISIBLE)
 
@@ -96,20 +94,8 @@ object NeighbourhoodWidgetRenderer {
             state.orgName ?: context.getString(R.string.widget_neighbourhood_fallback),
         )
 
-        // Anonymous indicator: on or off, nothing else.
-        // Logo glow: cyan when a patrol is active, orange when none.
-        rv.setImageViewResource(R.id.wr_logo, if (state.patrolActive) R.drawable.ic_widget_logo else R.drawable.ic_widget_logo_off)
-        if (state.patrolActive) {
-            rv.setImageViewResource(R.id.wr_patrol_icon, R.drawable.ic_widget_torch_patroller_on)
-            rv.setViewVisibility(R.id.wr_patrol_on, View.VISIBLE)
-            rv.setViewVisibility(R.id.wr_patrol_off, View.GONE)
-            rv.setContentDescription(R.id.wr_patrol, context.getString(R.string.widget_patrol_indicator_on_cd))
-        } else {
-            rv.setImageViewResource(R.id.wr_patrol_icon, R.drawable.ic_widget_torch_patroller_off)
-            rv.setViewVisibility(R.id.wr_patrol_on, View.GONE)
-            rv.setViewVisibility(R.id.wr_patrol_off, View.VISIBLE)
-            rv.setContentDescription(R.id.wr_patrol, context.getString(R.string.widget_patrol_indicator_off_cd))
-        }
+        // Neutral logo only: residents never see patrol presence.
+        rv.setImageViewResource(R.id.wr_logo, R.drawable.ic_widget_logo)
 
         val alertText = alertLine(context, state)
         rv.setTextViewText(R.id.wr_alert_text, alertText ?: context.getString(R.string.widget_no_alerts))

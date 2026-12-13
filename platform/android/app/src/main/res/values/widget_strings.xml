@@ -3,7 +3,7 @@
     <string name="widget_patrol_label">Watchman Patrol</string>
     <string name="widget_patrol_description">Start and end your patrol, see who is online, and file a report.</string>
     <string name="widget_neighbourhood_label">Watchman Neighbourhood</string>
-    <string name="widget_neighbourhood_description">Patrol status, the latest alert and notice for your area, SOS and quick report.</string>
+    <string name="widget_neighbourhood_description">The latest alert and notice for your area, SOS and quick report.</string>
 
     <string name="widget_wordmark">WATCHMAN</string>
     <string name="widget_logo_cd">Watchman logo</string>
@@ -26,10 +26,6 @@
     <string name="widget_no_patrollers">No patrollers online</string>
     <string name="widget_more_format">+%1$d</string>
 
-    <string name="widget_patrol_active">Patrol active</string>
-    <string name="widget_no_patrol">No patrol right now</string>
-    <string name="widget_patrol_indicator_on_cd">Patrol active in your area</string>
-    <string name="widget_patrol_indicator_off_cd">No patrol right now</string>
     <string name="widget_no_alerts">No recent alerts</string>
     <string name="widget_no_notices">No notices right now</string>
     <string name="widget_alert_cd_format">Latest alert: %1$s. Opens the alert board.</string>

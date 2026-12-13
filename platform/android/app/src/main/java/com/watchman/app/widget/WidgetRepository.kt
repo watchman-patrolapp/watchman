@@ -47,7 +47,6 @@ object WidgetRepository {
                 firstName = str(json, "first_name") ?: old.firstName,
                 canPatrol = if (json.has("can_patrol")) json.optBoolean("can_patrol") else old.canPatrol,
                 orgName = str(json, "org_name"),
-                patrolActive = json.optBoolean("patrol_active", false),
                 alertTitle = alert?.let { str(it, "title") },
                 alertStreet = alert?.let { str(it, "street") },
                 alertAtMs = alert?.let { CarLogic.parseIsoMs(str(it, "at")) },
