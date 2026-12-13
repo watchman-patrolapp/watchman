@@ -1,3 +1,5 @@
+> **Historical archive (completed):** This is a completed November 2026 audit-fix prompt pack, kept for reference only. It is superseded by [`MIGRATION_STATUS.md`](MIGRATION_STATUS.md) and the current `main` branch — verify any statement here against the code before acting on it.
+
 # Build audit — fix plan and Cursor prompts (Nov 2026)
 
 How to use: open a **new Cursor chat per prompt**, paste the block, let the agent finish, review the diff, merge, then move on. Each prompt creates its own branch so work stays reviewable. Run them roughly in the order below; the "Depends on" line says when order matters.

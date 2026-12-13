@@ -90,9 +90,9 @@ These routes are **not** open to patroller / investigator / volunteer / `user` i
 
 - **Match queue** — `/intelligence/matches` (review suggested links between incidents and profiles)  
 - **Mobile profile view** — `/intelligence/profiles/:id/mobile`  
-- **Nearby threats** (placeholder) — `/intelligence/nearby`
+- **Nearby threats** — no dedicated page: `/intelligence/nearby` redirects to `/intelligence` (see `AppRoutes.jsx`); use Intelligence home instead.
 
-On **Intelligence home**, **Match queue** and **Nearby threats** cards appear only for **admin** and **committee**. Other roles still see **Criminal database** and **New profile**.
+On **Intelligence home**, the **Match queue** card appears only for **admin** and **committee**. Other roles still see **Criminal database** and **New profile**.
 
 ---
 
@@ -102,7 +102,7 @@ On **Intelligence home**, **Match queue** and **Nearby threats** cards appear on
 |--------|----------------|
 | No **Admin panel** on Dashboard | Your role is not **admin** or **committee**. |
 | **Intelligence** says no access | Your role is not one of: admin, committee, patroller, investigator, volunteer, user — or role not set. |
-| **Match queue** / **Nearby** missing | Only **admin** and **committee** get those entries and URLs. |
+| **Match queue** missing | Only **admin** and **committee** get that entry and URL. (`/intelligence/nearby` no longer exists as a page — it redirects to `/intelligence`.) |
 | **Delete user** missing on User management | Only **admin** sees account deletion. |
 | **Edit incident** (full edit of approved incident) blocked | **Admin-only**; committee uses moderation, not this editor. |
 | **Delete incident** missing | **Admin-only** destructive action. |

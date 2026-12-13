@@ -1,3 +1,5 @@
+> **Historical archive (completed):** This is a completed October 2026 Cursor prompt pack, kept for reference only. It is superseded by [`MIGRATION_STATUS.md`](MIGRATION_STATUS.md) and the current `main` branch — verify any statement here against the code before acting on it.
+
 # Watchman — Cursor Agent Prompt Pack
 
 *Companion to [`NEW_FEATURES_BLUEPRINT.md`](NEW_FEATURES_BLUEPRINT.md) (v4) · Updated 21 October 2026 · Owner: Theescombe Fibre*
