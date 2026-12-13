@@ -50,7 +50,13 @@ async function flushSosPending(item, ownerId) {
   }
   const { triggerResidentSos } = await import("../../utils/residentSos");
   try {
-    const result = await triggerResidentSos(item.sos || {});
+    // Preserve the gesture's client_id across replays so resident_send_sos
+    // dedupes instead of creating a second SOS (legacy items fall back to
+    // their queue localId, which was the id generated for that gesture).
+    const result = await triggerResidentSos({
+      ...(item.sos || {}),
+      clientId: item.sos?.clientId || item.localId,
+    });
     const chatOk = result?.chat?.ok !== false;
     markSosPendingSent(item.localId, {
       chatOk,
