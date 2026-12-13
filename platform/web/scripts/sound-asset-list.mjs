@@ -3,8 +3,7 @@
  * Used by generate-placeholder-sounds.mjs and check-sound-assets.mjs.
  *
  * MP3 (not WAV): Android WebView and iOS Safari both play MP3, so no WAV
- * fallback is shipped. Emergency clips (panic-siren, emergency-alarm) are
- * encoded louder/clearer (160 kbps); UI cues are 96 kbps.
+ * fallback is shipped.
  */
 export const SOUND_FILES = [
   'notification.mp3',
@@ -16,9 +15,4 @@ export const SOUND_FILES = [
   'incident-new.mp3',
   'patrolsigninNotification.mp3',
   'voice-note.mp3',
-  'emergency-alarm.mp3',
-  'alert-chime.mp3',
-  'message-pop.mp3',
-  'error-beep.mp3',
-  'panic-siren.mp3',
 ];

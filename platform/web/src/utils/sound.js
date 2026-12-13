@@ -27,7 +27,6 @@ const SOUND_SRC = {
  * often runs after an awaited geolocation, so play() stays synchronous for the
  * iOS Safari / Android WebView autoplay unlock. Its element is separate from
  * the lazy patrol-warning cue so stop() does not cut that sound off.
- * The long panic-siren / emergency-alarm files load on first play (see useSound).
  */
 const PRELOAD_KEYS = ['chat', 'messageSent'];
 
