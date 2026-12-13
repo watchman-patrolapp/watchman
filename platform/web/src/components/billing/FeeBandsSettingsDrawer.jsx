@@ -43,23 +43,24 @@ export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave,
     setForm((prev) => ({ ...prev, issuer_details: { ...prev.issuer_details, [field]: value } }));
   }
 
-  function bandEditor(title, kind) {
+  function bandEditor(title, kind, maxLabel) {
+    const bandLabelCls = `${labelCls} flex flex-col justify-end gap-1`;
     return (
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold text-gray-900 dark:text-white">{title}</legend>
         <div className="mt-2 space-y-2">
           {form[kind].map((b, i) => (
-            <div key={i} className="grid grid-cols-4 gap-2">
-              <label className={labelCls}>Band
+            <div key={i} className="grid grid-cols-2 items-end gap-x-2 gap-y-2 min-[640px]:grid-cols-[minmax(0,1fr)_minmax(10.5rem,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <label className={bandLabelCls}>Band
                 <input className={inputCls} value={b.label} onChange={(e) => setBand(kind, i, "label", e.target.value)} />
               </label>
-              <label className={labelCls}>Max patrollers (blank = ∞)
+              <label className={`${bandLabelCls} min-[640px]:whitespace-nowrap`}>{maxLabel}
                 <input className={inputCls} type="number" min="0" value={b.max_patrollers ?? ""} onChange={(e) => setBand(kind, i, "max_patrollers", e.target.value === "" ? null : Number(e.target.value))} />
               </label>
-              <label className={labelCls}>ZAR / year
+              <label className={bandLabelCls}>ZAR / year
                 <input className={inputCls} type="number" min="0" value={b.zar} onChange={(e) => setBand(kind, i, "zar", Number(e.target.value) || 0)} />
               </label>
-              <label className={labelCls}>USD / year
+              <label className={bandLabelCls}>USD / year
                 <input className={inputCls} type="number" min="0" value={b.usd} onChange={(e) => setBand(kind, i, "usd", Number(e.target.value) || 0)} />
               </label>
             </div>
@@ -92,7 +93,7 @@ export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave,
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/50" role="dialog" aria-modal="true" aria-label="Billing settings">
-      <form onSubmit={submit} className="h-full w-full max-w-2xl overflow-y-auto bg-white dark:bg-gray-800 p-6 shadow-xl">
+      <form onSubmit={submit} className="h-full w-full max-w-3xl overflow-y-auto bg-white dark:bg-gray-800 p-6 shadow-xl">
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Settings / Fee Bands</h2>
@@ -103,8 +104,8 @@ export default function FeeBandsSettingsDrawer({ open, onClose, catalog, onSave,
           </button>
         </div>
 
-        {bandEditor("Neighbourhood Watch fee bands (patrollers)", "nw_fee_bands")}
-        {bandEditor("Security Company fee bands (staff/operators)", "security_fee_bands")}
+        {bandEditor("Neighbourhood Watch fee bands (patrollers)", "nw_fee_bands", "Max patrollers (blank = ∞)")}
+        {bandEditor("Security Company fee bands (staff/operators)", "security_fee_bands", "Max staff (blank = ∞)")}
 
         <div className="mt-4 grid grid-cols-3 gap-3">
           <label className={labelCls}>Default trial months
