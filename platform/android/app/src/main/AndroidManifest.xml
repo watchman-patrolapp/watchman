@@ -138,5 +138,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Camera is optional: devices without one (e.g. some tablets/ChromeOS) stay installable. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
 </manifest>

@@ -16,8 +16,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:enforceStatusBarContrast">false</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
+        <!-- android:enforceStatusBarContrast / enforceNavigationBarContrast
+             require API 29; see values-v29/styles.xml. -->
     </style>
 
 
