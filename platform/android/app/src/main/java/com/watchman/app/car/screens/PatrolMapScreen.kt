@@ -48,8 +48,10 @@ import kotlin.math.min
  * sign-in/out, quick report — as icon-only buttons in the map action strip
  * ([MapController.setMapActionStrip]), which the host draws as the vertical Maps-style column
  * on the right edge of the map. There is deliberately no horizontal ActionStrip as well: the
- * map strip is the only strip, so nothing is duplicated. The fourth map slot is PAN, which
- * enters the host pan mode; there the strip swaps to zoom in/out, recenter and PAN (exit).
+ * map strip is the only strip, so nothing is duplicated. The fourth map slot is Refresh
+ * (recenter + re-fetch). No PAN action: this host hides the pan button, and its touchscreen
+ * delivers pan/pinch directly (as it did before PAN was added); the pan-mode strip below
+ * remains for hosts that enter pan mode another way.
  * Requires Car API 7 (see AndroidManifest `minCarApiLevel`).
  *
  * Template quota: a list update is only free when the title, the number of rows and every row
@@ -268,8 +270,8 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         val onPatrol = data?.me?.onPatrol ?: (snapshot?.active == true)
         publishMapState(data, onPatrol)
         // Constant title + APP_ICON header on every render (free refresh). The vertical map
-        // strip carries SOS / patrol / report / PAN (or the pan-mode zoom strip); the
-        // pan-mode recenter button also calls onContentRefresh().
+        // strip carries SOS / patrol / report / Refresh (or the pan-mode zoom strip
+        // if the host enters pan mode; Refresh and recenter call onContentRefresh()).
         val content = ListTemplate.Builder()
             .setHeader(
                 Header.Builder()
@@ -367,14 +369,16 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
 
     /**
      * The vertical map-overlay strip (top-right of the map, Maps-style), icon-only, max 4:
-     * SOS, patrol sign-in/out, quick report, and PAN (enter pan mode — see [panActionStrip]).
+     * SOS, patrol sign-in/out, quick report, and Refresh (recenter + re-fetch, as before
+     * #148). No PAN action in this strip: the target host hides the pan button and
+     * delivers touchscreen pan/pinch directly without it (see [panActionStrip] for the
+     * strip used if a host enters pan mode another way).
      * SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
      * driving. The patrol button is state-aware: sign-in icon + green tint off duty,
      * exit icon + red tint on patrol, both opening the existing confirm flows. It is
      * tint-only: the map strip allows at most one primary action (`ACTIONS_CONSTRAINTS_MAP`)
      * and SOS holds that slot with its red background, so this button changes colour via
-     * its icon tint instead of a background. (The old Nearby/Refresh fourth slot now
-     * carries PAN; nearby incidents remain the tappable list rows and data auto-refreshes.)
+     * its icon tint instead of a background.
      */
     private fun mapActionStrip(onPatrol: Boolean): ActionStrip {
         val patrol = if (onPatrol) {
@@ -400,7 +404,13 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
                     screenManager.push(QuickReportScreen(carContext))
                 },
             )
-            .addAction(panAction())
+            .addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_refresh, CarTheme.muted) {
+                    // Refresh also recenters the surface map (pan/zoom reset).
+                    CarMapRuntime.resetView()
+                    onContentRefresh()
+                },
+            )
         return strip.build()
     }
 
