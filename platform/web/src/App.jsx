@@ -195,7 +195,7 @@ function PermissionFlowHost() {
   if (decision === "ask") return null;
   return (
     <>
-      <PermissionsPrimerModal userId={user.id} />
+      <PermissionsPrimerModal userId={user.id} role={user.role} />
       <PatrolTrackingPrompts />
     </>
   );

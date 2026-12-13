@@ -4,7 +4,7 @@ import { FaUsers } from "react-icons/fa";
 /** Shown to a resident or patroller who is not in a watch yet. */
 export default function FindWatchPrompt() {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-100">
+    <div id="find-watch-prompt" className="flex scroll-mt-4 flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-100">
       <p className="flex items-start gap-3">
         <FaUsers className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span>

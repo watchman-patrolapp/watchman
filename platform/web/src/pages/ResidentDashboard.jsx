@@ -60,6 +60,7 @@ import {
   markHouseholdIntroSeen,
 } from "../utils/householdModeIntro";
 import HouseholdCivicRow from "../components/resident/HouseholdCivicRow";
+import ResidentChecklistCard from "../components/resident/ResidentChecklistCard";
 
 function firstNameFrom(fullName) {
   const raw = String(fullName || "").trim();
@@ -278,6 +279,8 @@ export default function ResidentDashboard() {
   ]);
   const areaName = activeOrganization?.name || "Your neighborhood";
   const verified = verification === "verified";
+  // Resident audience for the unified Get started card (it auto-hides at 4/4).
+  const showResidentChecklist = householdUser && !staffPreview && !watchHousehold;
   const lastActivityAt = activityFeed[0]?.submitted_at || null;
   const hasActiveSos = activity.some((row) => row?.is_sos && !row?.resolved_at);
 
@@ -430,7 +433,17 @@ export default function ResidentDashboard() {
           </aside>
         ) : null}
 
-        {householdUser && !hasHomePin(user) ? (
+        {showResidentChecklist ? (
+          <ResidentChecklistCard
+            user={user}
+            verification={verification}
+            householdUser={householdUser}
+            staffPreview={staffPreview}
+            watchHousehold={watchHousehold}
+          />
+        ) : null}
+
+        {!showResidentChecklist && householdUser && !hasHomePin(user) ? (
           <aside
             className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
             role="status"
@@ -449,7 +462,7 @@ export default function ResidentDashboard() {
           </aside>
         ) : null}
 
-        {householdUser && !watchHousehold && verification === "pending" ? (
+        {!showResidentChecklist && householdUser && !watchHousehold && verification === "pending" ? (
           <aside
             className="rounded-xl border-2 border-amber-500 bg-amber-50 p-4 dark:border-amber-400 dark:bg-amber-950/40"
             role="status"
