@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FaChevronRight, FaClock, FaExclamationTriangle, FaGraduationCap, FaLock } from "react-icons/fa";
 import { useNavigate, useParams } from "react-router-dom";
 import NeedGallery from "../../components/needs/NeedGallery";
+import { SkeletonList } from "../../components/ui/Skeleton";
 import { Chip, NeedsEmpty } from "../../components/needs/NeedCard";
 import { BorrowDialog, DANGER_BTN, IssueDialog, PRIMARY_BTN, SECONDARY_BTN, TransferDialog } from "../../components/equipment/EquipmentLoanDialogs";
 import {
@@ -92,7 +93,7 @@ export default function EquipmentItemPage() {
           {flash}
         </p>
       ) : null}
-      {loading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p> : null}
+      {loading ? <SkeletonList rows={2} /> : null}
       {item ? (
         <div className="space-y-4 lg:grid lg:grid-cols-5 lg:gap-4 lg:space-y-0">
           <div className="space-y-4 lg:col-span-3">

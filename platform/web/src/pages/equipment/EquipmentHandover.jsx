@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { useNavigate, useParams } from "react-router-dom";
 import Button from "../../components/ui/Button";
+import { SkeletonList } from "../../components/ui/Skeleton";
 import FormField from "../../components/ui/FormField";
 import ErrorState from "../../components/ui/ErrorState";
 import { FIELD, LABEL } from "../../components/equipment/EquipmentLoanDialogs";
@@ -117,7 +118,7 @@ export default function EquipmentHandover() {
     <EquipmentShell title="Hand-over" subtitle={row ? `${row.item_name || "Gear"} · ${row.asset_tag || ""}` : ""} backTo="/equipment/mine" backLabel="Back to my gear">
       {hint ? <EquipmentNotice>{hint}</EquipmentNotice> : null}
       {flash ? <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-100">{flash}</p> : null}
-      {loading ? <p className="text-sm text-text-secondary">Loading...</p> : null}
+      {loading ? <SkeletonList rows={2} /> : null}
       {!loading && !row && !hint ? <ErrorState title="Hand-over not found" message="It may have expired or belong to another neighbourhood." onRetry={load} /> : null}
       {row ? (
         <div className="space-y-4">

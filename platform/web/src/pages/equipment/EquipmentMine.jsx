@@ -21,6 +21,7 @@ import {
 } from "../../utils/equipment";
 import EquipmentPatrollerSummary from "../../components/equipment/EquipmentPatrollerSummary";
 import { runEquipmentAction } from "../../utils/equipmentOfflineStore";
+import { SkeletonList } from "../../components/ui/Skeleton";
 import EquipmentShell, { EquipmentBanner, EquipmentNotice, FilterPills, InfoSection, StatusChip } from "./EquipmentShell";
 
 function formatWhen(iso) {
@@ -156,7 +157,7 @@ export default function EquipmentMine() {
         onChange={setTab}
       />
 
-      {loading ? <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p> : null}
+      {loading ? <SkeletonList rows={3} /> : null}
 
       {tab === "now" && !loading ? (
         open.length + outgoing.length === 0 ? (

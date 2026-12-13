@@ -200,7 +200,7 @@ function EditorDrawer({ title, onClose, children }) {
       <div className="flex h-full w-full max-w-5xl flex-col bg-gray-100 shadow-2xl dark:bg-gray-900">
         <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
           <h2 className="truncate text-base font-bold text-gray-900 dark:text-white">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close" className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white">
             <FaTimes aria-hidden />
           </button>
         </div>

@@ -240,7 +240,7 @@ function ContactForm({ form, saving, uploading, canChooseCityScope, onChange, on
             Pick a system icon like Police or Fire, or upload your own logo and cover photo.
           </p>
         </div>
-        <button type="button" onClick={onCancel} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Close">
+        <button type="button" onClick={onCancel} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800" aria-label="Close">
           <FaTimes />
         </button>
       </div>

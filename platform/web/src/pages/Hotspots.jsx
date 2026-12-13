@@ -495,7 +495,7 @@ export default function Hotspots() {
                     ? 'Edit camera'
                     : 'Add camera'}
               </h2>
-              <button type="button" onClick={closeForms} className="p-1 text-gray-400" aria-label="Close form">
+              <button type="button" onClick={closeForms} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1 text-gray-500 dark:text-gray-300" aria-label="Close form">
                 <FaTimes />
               </button>
             </div>

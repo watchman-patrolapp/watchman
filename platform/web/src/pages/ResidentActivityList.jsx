@@ -4,6 +4,8 @@ import toast from "../utils/notify";
 import { useAuth } from "../auth/useAuth";
 import { supabase } from "../supabase/client";
 import PageHeader from "../components/layout/PageHeader";
+import EmptyState from "../components/ui/EmptyState";
+import { SkeletonList } from "../components/ui/Skeleton";
 import { useScopedOrganization } from "../utils/organizationScope";
 import { formatWatchDateTime } from "../utils/watchTime";
 import { fetchInChunks } from "../utils/fetchInChunks";
@@ -249,14 +251,17 @@ export default function ResidentActivityList() {
 
         <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
           {loading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading your reports...</p>
+            <SkeletonList rows={3} />
           ) : rows.length === 0 ? (
-            <div className="space-y-3">
-              <p className="text-sm text-gray-500 dark:text-gray-400">No reports submitted yet.</p>
-              <button onClick={() => navigate("/resident/activity/new")} className="btn-secondary">
-                Report suspicious activity
-              </button>
-            </div>
+            <EmptyState
+              title="No reports submitted yet"
+              subtitle="Suspicious activity you report will show up here with its review status."
+              action={(
+                <button type="button" onClick={() => navigate("/resident/activity/new")} className="btn-secondary min-h-11">
+                  Report suspicious activity
+                </button>
+              )}
+            />
           ) : (
             <div className="space-y-5">
               {rows.map((row) => {
@@ -287,9 +292,9 @@ export default function ResidentActivityList() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-3 text-sm text-gray-800 dark:text-gray-200">{row.description}</p>
+                  <p className="mt-3 break-words text-sm text-gray-800 dark:text-gray-200">{row.description}</p>
                   {row.location ? (
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Location: {row.location}</p>
+                    <p className="mt-1 break-words text-xs text-gray-500 dark:text-gray-300">Location: {row.location}</p>
                   ) : null}
                   <div className="mt-3 rounded-lg border border-gray-200/80 bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-900/60">
                     <p className="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-300">Acknowledgement timeline</p>
