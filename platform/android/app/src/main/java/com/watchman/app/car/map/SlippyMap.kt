@@ -33,6 +33,13 @@ object SlippyMap {
      */
     const val TILE_DRAW_SCALE = 1.4
 
+    /** versionCode 24 was the first full car release; label shows versionCode - 23. */
+    const val LABEL_BASE_VERSION_CODE = 23L
+
+    /** Map-label version number for a Play [versionCode]: counts up from v1 at the base. */
+    fun displayVersionCode(versionCode: Long): Long =
+        (versionCode - LABEL_BASE_VERSION_CODE).takeIf { it >= 1 } ?: versionCode
+
     /** Web Mercator diverges at the poles; slippy maps clamp to this latitude. */
     private const val MAX_LATITUDE = 85.05112878
 

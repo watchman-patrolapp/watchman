@@ -315,6 +315,14 @@ class SlippyMapTest {
     }
 
     @Test
+    fun displayVersionCode_countsFromV1AtBaseAndFallsBackToRawCodeBelowIt() {
+        assertEquals(1L, SlippyMap.displayVersionCode(24L))
+        assertEquals(2L, SlippyMap.displayVersionCode(25L))
+        assertEquals(23L, SlippyMap.displayVersionCode(23L)) // 23 - 23 = 0 < 1: raw code
+        assertEquals(1L, SlippyMap.displayVersionCode(1L))
+    }
+
+    @Test
     fun tileZoomFor_roundsAndClamps() {
         assertEquals(15, SlippyMap.tileZoomFor(15.0))
         assertEquals(15, SlippyMap.tileZoomFor(15.4))

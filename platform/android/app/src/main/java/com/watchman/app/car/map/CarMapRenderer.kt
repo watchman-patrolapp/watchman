@@ -44,12 +44,15 @@ class CarMapRenderer(
     private val appContext = context.applicationContext ?: context
     private val tileStore = TileStore(appContext)
 
-    // Attribution plus installed app versionCode only ("· v24"), read once at construction.
-    // BuildConfig is not generated for this module (no buildFeatures.buildConfig), so go
-    // via PackageManager; falls back to the plain attribution if the lookup fails.
+    // Attribution plus display version ("· v1"), read once at construction. The label
+    // counts from versionCode 24 (see SlippyMap.LABEL_BASE_VERSION_CODE); Play versionCode
+    // itself keeps increasing. BuildConfig is not generated for this module (no
+    // buildFeatures.buildConfig), so go via PackageManager; falls back to the plain
+    // attribution if the lookup fails.
     private val attributionLabel: String = try {
         val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-        "$ATTRIBUTION · v${PackageInfoCompat.getLongVersionCode(info)}"
+        val code = PackageInfoCompat.getLongVersionCode(info)
+        "$ATTRIBUTION · v${SlippyMap.displayVersionCode(code)}"
     } catch (ignored: Exception) {
         ATTRIBUTION
     }
