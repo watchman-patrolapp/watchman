@@ -186,7 +186,6 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.car.app:app:1.7.0"
     implementation "androidx.car.app:app-projected:1.7.0"
-    implementation "androidx.security:security-crypto:1.1.0"
     implementation "androidx.work:work-runtime-ktx:2.10.0"
     implementation 'com.google.android.play:integrity:1.4.0'
     implementation project(':capacitor-android')
