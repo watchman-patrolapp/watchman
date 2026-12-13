@@ -13,6 +13,13 @@ import {
 } from '../geo/androidPatrolSession';
 import { flushPatrolLocations, installPatrolLocationFlushListeners, submitPatrolPoint } from '../geo/patrolLocationSync';
 import { friendlyTrackingMessage, recordedAtFromFix } from '../geo/patrolTrackingPlan';
+import {
+  applyWatchOptions,
+  cancelPendingRestart,
+  effectiveHistoryLimit,
+  scheduleRestart,
+  trimHistoryForFix,
+} from './gpsWatchOptions';
 
 async function ensureNativeLocationPermission() {
   if (!Capacitor.isNativePlatform()) return true;
@@ -33,7 +40,7 @@ async function ensureNativeLocationPermission() {
 // GLOBAL GPS SINGLETON - Persists across navigation
 // ==========================================
 
-const globalGPS = {
+export const globalGPS = {
   watchId: null,
   listeners: new Set(),
   location: null,
@@ -56,6 +63,9 @@ const globalGPS = {
   _announced: null,
   _session: 0,
   _starting: false,
+  /** Live history limit, refreshed by every start() so running fix handlers drop stale values. */
+  _historyLimit: 50,
+  _restartTimeout: null,
 
   subscribe(listener) {
     this.listeners.add(listener);
@@ -138,38 +148,15 @@ const globalGPS = {
   },
 
   start(options = {}) {
-    const {
-      patrolId,
-      userId,
-      enableHighAccuracy = true,
-      timeout = 10000,
-      maximumAge = 0,
-      historyLimit = 50
-    } = options;
-
-    if (userId != null && userId !== '') {
-      this.userId = userId;
-    }
-    if (patrolId != null && patrolId !== '') {
-      this.currentPatrolId = patrolId;
-    } else {
-      this.currentPatrolId = null;
-    }
+    // Runs before the already-active early return below, so a re-entrant
+    // start() refreshes lastWatchOptions and _historyLimit for live handlers.
+    applyWatchOptions(this, options);
 
     if (!this.userId) {
       console.error('❌ Cannot start GPS: userId is required');
       this.notify({ error: 'User ID required', isLoading: false });
       return;
     }
-
-    this.lastWatchOptions = {
-      patrolId: this.currentPatrolId,
-      userId: this.userId,
-      enableHighAccuracy,
-      timeout,
-      maximumAge,
-      historyLimit
-    };
 
     devLog('GPS starting', { patrolId: this.currentPatrolId, userId: this.userId });
 
@@ -195,7 +182,7 @@ const globalGPS = {
 
     const session = ++this._session;
     this._starting = true;
-    void this._beginWatch(session, { historyLimit });
+    void this._beginWatch(session, { historyLimit: this._historyLimit });
   },
 
   async _beginWatch(session, { historyLimit }) {
@@ -320,7 +307,11 @@ const globalGPS = {
       speed: speed || 0,
       timestamp: new Date().toISOString()
     };
-    const newHistory = [...this.history.slice(-(historyLimit - 1)), newLocation];
+    const newHistory = trimHistoryForFix(
+      this.history,
+      newLocation,
+      effectiveHistoryLimit(this, historyLimit)
+    );
     this.notify({
       location: newLocation,
       history: newHistory,
@@ -364,6 +355,7 @@ const globalGPS = {
   },
 
   async stop() {
+    cancelPendingRestart(this);
     this.pauseWatch();
     if (this._autoStopClear) {
       this._autoStopClear();
@@ -478,7 +470,7 @@ export function useGPSTracking(options = {}) {
 
   const restartTracking = useCallback(() => {
     globalGPS.stop();
-    setTimeout(() => globalGPS.start(optionsRef.current), 100);
+    scheduleRestart(globalGPS, optionsRef.current, 100);
   }, []);
 
   useEffect(() => {

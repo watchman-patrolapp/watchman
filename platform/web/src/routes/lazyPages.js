@@ -23,7 +23,6 @@ export const IncidentDetail = lazy(() => import("../pages/IncidentDetail"));
 export const PrintIncidentDetail = lazy(() => import("../pages/PrintIncidentDetail"));
 
 // Intelligence pages
-export const MobileProfileView = lazy(() => import("../pages/intelligence/MobileProfileView"));
 export const IntelligenceHome = lazy(() => import("../pages/intelligence/IntelligenceHome"));
 export const ProfileSearch = lazy(() => import("../pages/intelligence/ProfileSearch"));
 export const MatchQueue = lazy(() => import("../pages/intelligence/MatchQueue"));

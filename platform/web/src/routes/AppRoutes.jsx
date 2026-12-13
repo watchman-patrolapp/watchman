@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { Suspense, useEffect, useState } from "react";
 import { supabase } from "../supabase/client";
 import {
@@ -53,7 +53,6 @@ import {
   CriminalProfileDetail,
   IncidentDetail,
   PrintIncidentDetail,
-  MobileProfileView,
   IntelligenceHome,
   ProfileSearch,
   MatchQueue,
@@ -116,6 +115,12 @@ import {
   ShareCardFixtures,
   AdminAnalytics,
 } from "./lazyPages";
+
+/** Retired mobile profile view: old /mobile links land on the canonical profile page. */
+function MobileProfileRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/intelligence/profiles/${id}`} replace />;
+}
 
 function RootRedirect() {
   const location = useLocation();
@@ -1107,7 +1112,7 @@ export default function AppRoutes() {
           element={
             <NeighborhoodRoute>
               <RequireRole allowedRoles={ADMIN_PANEL_ROLES}>
-                <MobileProfileView />
+                <MobileProfileRedirect />
               </RequireRole>
             </NeighborhoodRoute>
           }

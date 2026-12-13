@@ -19,6 +19,7 @@ import {
   CHAT_CHANNEL_PATROL,
   CHAT_CHANNEL_RESIDENT,
   canAccessPatrolOpsChat,
+  defaultChatChannel,
 } from '../utils/chatChannels';
 import { summarizeMessageForReply } from '../utils/chatMessageMerge';
 import { chatInputRateLimiter, useChatComposer } from '../hooks/useChatComposer';
@@ -34,7 +35,10 @@ export default function ChatContainer() {
   const { isOnline } = useNetworkStatus();
   const { addToQueue, queueLength } = useMessageQueue(isOnline);
   const isOpsChat = canAccessPatrolOpsChat(user?.role);
-  const [chatChannel, setChatChannel] = useState(CHAT_CHANNEL_PATROL);
+  // Seed from the user's role so residents never mount on (and fetch) the
+  // patrol channel first. A null/unhydrated role falls back to patrol here;
+  // useChatSession re-seeds via defaultChatChannel once the role loads.
+  const [chatChannel, setChatChannel] = useState(() => defaultChatChannel(user?.role));
   const [isEmergencyMode, setIsEmergencyMode] = useState(false);
   const [replyToMessage, setReplyToMessage] = useState(null);
   const [, rateLimitUiTick] = useReducer((n) => n + 1, 0);
