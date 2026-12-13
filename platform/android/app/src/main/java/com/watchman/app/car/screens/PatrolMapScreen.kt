@@ -1,5 +1,8 @@
 package com.watchman.app.car.screens
 
+import android.location.Location
+import android.location.LocationListener
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.car.app.CarContext
@@ -13,6 +16,7 @@ import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.MapController
 import androidx.car.app.navigation.model.MapWithContentTemplate
+import androidx.car.app.navigation.model.PanModeListener
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -44,9 +48,9 @@ import kotlin.math.min
  * sign-in/out, quick report — as icon-only buttons in the map action strip
  * ([MapController.setMapActionStrip]), which the host draws as the vertical Maps-style column
  * on the right edge of the map. There is deliberately no horizontal ActionStrip as well: the
- * map strip is the only strip, so nothing is duplicated. The fourth map slot is Nearby when
- * there is something nearby to open, otherwise Refresh (the user-driven refresh that lands
- * pending row changes). Requires Car API 7 (see AndroidManifest `minCarApiLevel`).
+ * map strip is the only strip, so nothing is duplicated. The fourth map slot is PAN, which
+ * enters the host pan mode; there the strip swaps to zoom in/out, recenter and PAN (exit).
+ * Requires Car API 7 (see AndroidManifest `minCarApiLevel`).
  *
  * Template quota: a list update is only free when the title, the number of rows and every row
  * title stay the same. So the title is constant, the live stats live in the TEXT of the fixed
@@ -74,6 +78,25 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
     private var refreshRequested = false
     private var lastRenderKey = ""
     private var lastMinute = -1L
+    private var panMode = false
+    private var hasLiveFix = false
+    private var lastLiveFixTimeMs = 0L
+
+    /**
+     * Live phone GPS while this screen is started: delivered on-device only (see
+     * [CarLocation.startLiveUpdates]), ~1s cadence, and republishes the map anchor
+     * immediately — the 15s network dashboard fetch never gates the dot's position.
+     */
+    private val liveLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = onLiveFix(location)
+
+        @Suppress("DEPRECATION")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+        override fun onProviderEnabled(provider: String) = Unit
+
+        override fun onProviderDisabled(provider: String) = Unit
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -91,8 +114,15 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = begin()
-            override fun onStop(owner: LifecycleOwner) = handler.removeCallbacksAndMessages(null)
-            override fun onDestroy(owner: LifecycleOwner) = handler.removeCallbacksAndMessages(null)
+            override fun onStop(owner: LifecycleOwner) {
+                handler.removeCallbacksAndMessages(null)
+                // Battery: no live GPS (and no anchor pokes) while the screen is stopped.
+                CarLocation.stopLiveUpdates(carContext, liveLocationListener)
+            }
+            override fun onDestroy(owner: LifecycleOwner) {
+                handler.removeCallbacksAndMessages(null)
+                CarLocation.stopLiveUpdates(carContext, liveLocationListener)
+            }
         })
     }
 
@@ -106,15 +136,33 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         if (failure == FailKind.SIGNED_OUT) failure = null
         snapshot = CarPatrolStateStore.read(carContext)
         lastMinute = System.currentTimeMillis() / 60_000L
+        CarLocation.startLiveUpdates(carContext, liveLocationListener)
         fetch()
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, AUTO_REFRESH_MS)
     }
 
+    /** One live fix: keep it as the anchor source and repaint the surface immediately. */
+    private fun onLiveFix(location: Location) {
+        if (location.time <= lastLiveFixTimeMs) return // out-of-order delivery
+        lastLiveFixTimeMs = location.time
+        hasLiveFix = true
+        lastFix = LatLngAcc(
+            location.latitude,
+            location.longitude,
+            if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+        )
+        val onPatrol = shown?.me?.onPatrol ?: (snapshot?.active == true)
+        publishMapState(shown, onPatrol)
+    }
+
     private fun fetch() {
         if (inFlight) return
-        val fix = CarLocation.lastKnown(carContext)
-        if (fix != null) lastFix = fix
+        // A live fix already on screen is fresher than any last-known read; don't regress.
+        if (!hasLiveFix) {
+            val fix = CarLocation.lastKnown(carContext)
+            if (fix != null) lastFix = fix
+        }
         snapshot = CarPatrolStateStore.read(carContext)
         inFlight = true
         lastFetchMs = System.currentTimeMillis()
@@ -217,11 +265,10 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
 
         val data = shown
         val onPatrol = data?.me?.onPatrol ?: (snapshot?.active == true)
-        val showNearby = data != null && CarLogic.showNearby(data.sos.size, data.incidents.map { it.distanceKm })
         publishMapState(data, onPatrol)
         // Constant title + APP_ICON header on every render (free refresh). The vertical map
-        // strip carries SOS / patrol / report; ListTemplate has no host content-refresh
-        // listener, so its Refresh slot (when Nearby is not shown) calls onContentRefresh().
+        // strip carries SOS / patrol / report / PAN (or the pan-mode zoom strip); the
+        // pan-mode recenter button also calls onContentRefresh().
         val content = ListTemplate.Builder()
             .setHeader(
                 Header.Builder()
@@ -232,14 +279,20 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
         val mapTemplate = MapWithContentTemplate.Builder()
             .setMapController(
                 MapController.Builder()
-                    .setMapActionStrip(mapActionStrip(onPatrol, showNearby))
+                    // Pan mode (PAN button / host gesture): swap the strip to the
+                    // zoom controls; exiting pan mode restores the default strip.
+                    .setPanModeListener(PanModeListener { isInPanMode ->
+                        panMode = isInPanMode
+                        safeInvalidate()
+                    })
+                    .setMapActionStrip(if (panMode) panActionStrip() else mapActionStrip(onPatrol))
                     .build(),
             )
 
         val snap = snapshot
         if (data == null && (snap == null || !snap.active)) {
             val loading = mapTemplate.setContentTemplate(content.setLoading(true).build()).build()
-            return Model(loading, "loading|$onPatrol|${if (showNearby) "N" else "R"}")
+            return Model(loading, "loading|$onPatrol|${if (panMode) "PAN" else "DEF"}")
         }
 
         val now = System.currentTimeMillis()
@@ -261,7 +314,7 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
             }
         }
         signature.append(if (onPatrol) "P" else "I")
-        signature.append(if (showNearby) "N" else "R")
+        signature.append(if (panMode) "PAN" else "DEF")
         val template = mapTemplate
             .setContentTemplate(content.setSingleList(items.build()).build())
             .build()
@@ -313,15 +366,16 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
 
     /**
      * The vertical map-overlay strip (top-right of the map, Maps-style), icon-only, max 4:
-     * SOS, patrol sign-in/out, quick report, plus Nearby (when there is something nearby) or
-     * Refresh. SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
+     * SOS, patrol sign-in/out, quick report, and PAN (enter pan mode — see [panActionStrip]).
+     * SOS still opens the two-tap [SosConfirmScreen] — never a one-tap send while
      * driving. The patrol button is state-aware: sign-in icon + green tint off duty,
      * exit icon + red tint on patrol, both opening the existing confirm flows. It is
      * tint-only: the map strip allows at most one primary action (`ACTIONS_CONSTRAINTS_MAP`)
      * and SOS holds that slot with its red background, so this button changes colour via
-     * its icon tint instead of a background.
+     * its icon tint instead of a background. (The old Nearby/Refresh fourth slot now
+     * carries PAN; nearby incidents remain the tappable list rows and data auto-refreshes.)
      */
-    private fun mapActionStrip(onPatrol: Boolean, showNearby: Boolean): ActionStrip {
+    private fun mapActionStrip(onPatrol: Boolean): ActionStrip {
         val patrol = if (onPatrol) {
             CarUi.mapAction(carContext, R.drawable.ic_car_end_patrol, CarTheme.sosRed) {
                 screenManager.push(EndPatrolConfirmScreen(carContext))
@@ -345,23 +399,45 @@ class PatrolMapScreen(carContext: CarContext) : Screen(carContext) {
                     screenManager.push(QuickReportScreen(carContext))
                 },
             )
-        if (showNearby) {
-            strip.addAction(
-                CarUi.mapAction(carContext, R.drawable.ic_car_nearby, CarTheme.accent) {
-                    screenManager.push(IncidentsScreen(carContext))
+            .addAction(panAction())
+        return strip.build()
+    }
+
+    /** Standard pan-mode toggle (host default pan icon when none is set on the action). */
+    private fun panAction(): Action =
+        Action.Builder(Action.PAN)
+            .setIcon(CarTheme.icon(carContext, R.drawable.ic_car_pan, CarTheme.accent))
+            .build()
+
+    /**
+     * Strip shown while the host is in pan mode (entered via [panAction]): the primary
+     * zoom control — zoom in / zoom out by exactly one level per tap (clamped to
+     * MIN..MAX in [CarMapRuntime.zoomIn]/[CarMapRuntime.zoomOut]) — plus recenter
+     * (pan/zoom reset) and PAN again to exit pan mode and restore the default strip.
+     * Pinch stays available throughout, strongly damped (see SlippyMap.pinchZoomDelta).
+     */
+    private fun panActionStrip(): ActionStrip =
+        ActionStrip.Builder()
+            .addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_zoom_in, CarTheme.primary) {
+                    CarMapRuntime.zoomIn()
                 },
             )
-        } else {
-            strip.addAction(
-                CarUi.mapAction(carContext, R.drawable.ic_car_refresh, CarTheme.muted) {
-                    // Refresh also recenters the surface map (pan/zoom reset).
+            .addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_zoom_out, CarTheme.primary) {
+                    CarMapRuntime.zoomOut()
+                },
+            )
+            .addAction(
+                CarUi.mapAction(carContext, R.drawable.ic_car_navigate, CarTheme.accent) {
+                    // Recenter (pan/zoom reset) plus the content refresh the old strip
+                    // Refresh button used to combine with it.
                     CarMapRuntime.resetView()
                     onContentRefresh()
                 },
             )
-        }
-        return strip.build()
-    }
+            .addAction(panAction())
+            .build()
 
     /** Row 1: always first, always browsable, title is the patrol state, one stats line in the TEXT. */
     private fun statsRow(data: Dashboard?, snap: PatrolSnapshot?, now: Long): Pair<Row, String> {

@@ -9,6 +9,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
 import android.view.Surface
 import androidx.car.app.AppManager
 import androidx.car.app.SurfaceCallback
@@ -39,14 +43,43 @@ class CarMapRenderer(
     private val appContext = context.applicationContext ?: context
     private val tileStore = TileStore(appContext)
 
-    private val executor = Executors.newFixedThreadPool(THREADS) { runnable ->
-        Thread(runnable, "car-map-renderer").apply { isDaemon = true }
+    // One dedicated render thread: every frame is drawn by it alone, so lockCanvas can
+    // never race between gesture/location/tile callbacks (they only request redraws).
+    private val renderExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "car-map-render").apply { isDaemon = true }
     }
+    private val tileExecutor = Executors.newFixedThreadPool(THREADS) { runnable ->
+        Thread(runnable, "car-map-tiles").apply { isDaemon = true }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val drawLock = Any()
     private val inFlightLock = Any()
     private val inFlight = HashSet<String>()
-    private val redrawScheduled = AtomicBoolean(false)
+    private val frameScheduled = AtomicBoolean(false)
+
+    // Anchor-glide animation state (render thread only, under drawLock; the tick flags
+    // are atomic/volatile because the main-thread tick reads them).
+    private var displayedLat: Double? = null
+    private var displayedLng: Double? = null
+    private var animFromLat = 0.0
+    private var animFromLng = 0.0
+    private var animTargetLat = 0.0
+    private var animTargetLng = 0.0
+    private var animStartMs = 0L
+
+    @Volatile
+    private var animating = false
+    private val animScheduled = AtomicBoolean(false)
+    private val animTick = Runnable {
+        animScheduled.set(false)
+        if (!shutDown && animating) requestRedraw()
+    }
+    private val frameCallback = Choreographer.FrameCallback {
+        frameScheduled.set(false)
+        if (!shutDown) executeDraw()
+    }
 
     @Volatile
     private var surface: Surface? = null
@@ -74,7 +107,6 @@ class CarMapRenderer(
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val dirtyRect = Rect() // lockCanvas out-param; only touched under drawLock
     private val darkFallbackPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         // Light OSM tile → dark car tile: stronger inversion (-0.30 coefficients, lifted
         // 245/245/255 offsets) with a slight blue cast, so land goes charcoal while dark
@@ -116,11 +148,25 @@ class CarMapRenderer(
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
         // The host owns the Surface; just drop our reference so no draw touches a dead
-        // surface. The executor stays alive — the host may hand us a new surface.
+        // surface. The executors stay alive — the host may hand us a new surface.
         synchronized(drawLock) {
             surface = null
             surfaceW = 0
             surfaceH = 0
+            // Next surface snaps to the current anchor instead of gliding from a stale one.
+            displayedLat = null
+            displayedLng = null
+            animating = false
+        }
+        mainHandler.removeCallbacks(animTick)
+        animScheduled.set(false)
+        mainHandler.post {
+            try {
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+            } catch (ignored: Exception) {
+                // No choreographer on this thread any more; the flag reset below is enough.
+            }
+            frameScheduled.set(false)
         }
     }
 
@@ -130,13 +176,18 @@ class CarMapRenderer(
     }
 
     override fun onScale(focusX: Float, focusY: Float, scaleFactor: Float) {
+        // Damped log2 delta (see SlippyMap.pinchZoomDelta): never multiply the zoom level
+        // by the factor. Zero delta = jitter/invalid event — ignore it entirely.
+        val delta = SlippyMap.pinchZoomDelta(scaleFactor.toDouble())
+        if (delta == 0.0) return
         val snap = state.snapshot()
-        val anchorLat = snap.anchorLat ?: run {
-            state.applyZoom(snap.zoom * scaleFactor, snap.panX, snap.panY)
+        val anchorLat = snap.anchorLat
+        val anchorLng = snap.anchorLng
+        if (anchorLat == null || anchorLng == null) {
+            state.applyZoom(SlippyMap.zoomForScaleFactor(snap.zoom, scaleFactor.toDouble()), snap.panX, snap.panY)
             requestRedraw()
             return
         }
-        val anchorLng = snap.anchorLng ?: return
         val viewport = viewport(snap)
         val anchorX = viewport.centerX + snap.panX
         val anchorY = viewport.centerY + snap.panY
@@ -150,7 +201,7 @@ class CarMapRenderer(
             anchorScreenY = anchorY.toDouble(),
             centerLat = anchorLat,
             centerLng = anchorLng,
-            scaleFactor = scaleFactor.toDouble(),
+            zoomDelta = delta,
         )
         state.applyZoom(newZoom, newPanX, newPanY)
         requestRedraw()
@@ -162,37 +213,119 @@ class CarMapRenderer(
         synchronized(drawLock) {
             surface = null
         }
+        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.post {
+            try {
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+            } catch (ignored: Exception) {
+                // Nothing pending to cancel.
+            }
+            frameScheduled.set(false)
+        }
         synchronized(inFlightLock) { inFlight.clear() }
-        executor.shutdownNow()
+        renderExecutor.shutdownNow()
+        tileExecutor.shutdownNow()
         tileStore.evictMemory()
     }
 
     // --- drawing -----------------------------------------------------------------------------
 
-    /** Coalesced redraw: at most one queued draw task at a time, however many pokes arrive. */
+    /**
+     * Coalesced redraw: at most one frame is ever pending, gated by the next vsync
+     * (Choreographer on the main thread), however many location/tile/gesture pokes
+     * arrive. The frame itself always runs on the single render thread.
+     */
     fun requestRedraw() {
-        if (shutDown || !redrawScheduled.compareAndSet(false, true)) return
-        try {
-            executor.execute {
-                redrawScheduled.set(false)
-                draw()
+        if (shutDown || !frameScheduled.compareAndSet(false, true)) return
+        mainHandler.post {
+            if (shutDown) {
+                frameScheduled.set(false)
+                return@post
             }
-        } catch (rejected: RejectedExecutionException) {
-            redrawScheduled.set(false)
+            try {
+                Choreographer.getInstance().postFrameCallback(frameCallback)
+            } catch (ignored: Exception) {
+                frameScheduled.set(false)
+                executeDraw()
+            }
         }
+    }
+
+    private fun executeDraw() {
+        try {
+            renderExecutor.execute { draw() }
+        } catch (rejected: RejectedExecutionException) {
+            // Renderer is shutting down; the pending frame is simply dropped.
+        }
+    }
+
+    /** Queue the next animation tick (~30fps) while a glide is in progress. */
+    private fun scheduleAnimTick() {
+        if (shutDown || !animScheduled.compareAndSet(false, true)) return
+        mainHandler.postDelayed(animTick, ANIM_FRAME_MS)
+    }
+
+    /**
+     * The anchor actually drawn this frame: the snapshot target gliding from the
+     * previously displayed position over [ANIM_DURATION_MS] (fraction clamped by
+     * [SlippyMap.interpolateLatLng], so it never overshoots the newest fix). Render
+     * thread only (called from [render] under [drawLock]).
+     */
+    private fun displayedAnchor(targetLat: Double, targetLng: Double): Pair<Double, Double> {
+        val now = SystemClock.elapsedRealtime()
+        val dLat = displayedLat
+        val dLng = displayedLng
+        if (dLat == null || dLng == null) {
+            displayedLat = targetLat
+            displayedLng = targetLng
+            animTargetLat = targetLat
+            animTargetLng = targetLng
+            animating = false
+            return Pair(targetLat, targetLng)
+        }
+        if (animTargetLat != targetLat || animTargetLng != targetLng) {
+            animFromLat = dLat
+            animFromLng = dLng
+            animTargetLat = targetLat
+            animTargetLng = targetLng
+            animStartMs = now
+        }
+        val fraction = ((now - animStartMs).toDouble() / ANIM_DURATION_MS.toDouble()).coerceIn(0.0, 1.0)
+        if (fraction >= 1.0) {
+            displayedLat = targetLat
+            displayedLng = targetLng
+            animating = false
+            return Pair(targetLat, targetLng)
+        }
+        val point = SlippyMap.interpolateLatLng(animFromLat, animFromLng, targetLat, targetLng, fraction)
+        displayedLat = point.first
+        displayedLng = point.second
+        animating = true
+        scheduleAnimTick()
+        return point
     }
 
     private fun draw() {
         synchronized(drawLock) {
             val target = surface ?: return
             if (!target.isValid) return
-            val w = surfaceW
-            val h = surfaceH
-            if (w <= 0 || h <= 0) return
             var canvas: Canvas? = null
             try {
-                canvas = target.lockCanvas(dirtyRect)
-                if (canvas != null) render(canvas, w, h)
+                // Full-frame lock every post (never a partial dirty rect): the background
+                // clear and all tiles land in the same buffer swap, so a posted frame is
+                // always complete and never spliced with the previous frame's pixels.
+                canvas = target.lockCanvas()
+                if (canvas != null) {
+                    // Trust the locked canvas size over the cached surface size: a resize
+                    // may have landed between the availability callback and this frame.
+                    val cw = canvas.width
+                    val ch = canvas.height
+                    if (cw > 0 && ch > 0) {
+                        surfaceW = cw
+                        surfaceH = ch
+                        render(canvas, cw, ch)
+                    }
+                }
             } catch (ignored: Exception) {
                 // A lost surface mid-draw is not fatal; the host will re-avail or destroy it.
             } finally {
@@ -225,12 +358,14 @@ class CarMapRenderer(
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
         drawGrid(canvas, w, h, density, palette.grid)
 
-        val anchorLat = snap.anchorLat
-        val anchorLng = snap.anchorLng
-        if (anchorLat == null || anchorLng == null) {
+        val targetLat = snap.anchorLat
+        val targetLng = snap.anchorLng
+        if (targetLat == null || targetLng == null) {
             drawAttribution(canvas, density, palette.attribution)
             return
         }
+        // Centre and user dot share this anchor, so the glide animates both together.
+        val (anchorLat, anchorLng) = displayedAnchor(targetLat, targetLng)
 
         val viewport = viewport(snap)
         val anchorScreenX = (viewport.centerX + snap.panX).toDouble()
@@ -249,21 +384,41 @@ class CarMapRenderer(
             for (tx in range.x0..range.x1) {
                 val key = SlippyMap.TileKey(tileZ, tx, ty)
                 val cached = tileStore.peek(key)
+                var bitmap = cached?.bitmap
+                var bitmapDark = cached?.dark == true
+                var srcRect: Rect? = null
                 if (cached == null) {
                     requestTile(key)
-                    continue
+                    // Placeholder instead of a blank hole while the tile loads: the parent
+                    // tile (already covering this quadrant) scaled up. Request it too so
+                    // the placeholder is there next frame (deduped while in flight).
+                    val parentZ = tileZ - 1
+                    if (parentZ >= SlippyMap.MIN_ZOOM.toInt()) {
+                        val parentKey = SlippyMap.TileKey(parentZ, tx / 2, ty / 2)
+                        requestTile(parentKey)
+                        val parent = tileStore.peek(parentKey)
+                        if (parent != null) {
+                            val half = (SlippyMap.TILE_SIZE / 2).toInt()
+                            val srcX = (tx % 2) * half
+                            val srcY = (ty % 2) * half
+                            bitmap = parent.bitmap
+                            bitmapDark = parent.dark
+                            srcRect = Rect(srcX, srcY, srcX + half, srcY + half)
+                        }
+                    }
                 }
+                val bmp = bitmap ?: continue
                 val (left, top) = SlippyMap.tileTopLeftScreen(key, displayZoom, centerWorld, anchorScreenX, anchorScreenY)
                 val dst = RectF(
                     left.toFloat(), top.toFloat(),
                     (left + tileScreenPx).toFloat(), (top + tileScreenPx).toFloat(),
                 )
-                val paint = when (SlippyMap.tileDrawStyle(isDarkMode, cached.dark)) {
+                val paint = when (SlippyMap.tileDrawStyle(isDarkMode, bitmapDark)) {
                     SlippyMap.TileDrawStyle.PLAIN -> bitmapPaint
                     SlippyMap.TileDrawStyle.DARK_FILTER -> darkFallbackPaint
                     SlippyMap.TileDrawStyle.SKIP -> null
                 } ?: continue
-                canvas.drawBitmap(cached.bitmap, null, dst, paint)
+                canvas.drawBitmap(bmp, srcRect, dst, paint)
             }
         }
 
@@ -350,7 +505,7 @@ class CarMapRenderer(
             if (!inFlight.add(cacheKey)) return // already fetching this tile
         }
         try {
-            executor.execute {
+            tileExecutor.execute {
                 try {
                     tileStore.load(key)
                 } finally {
@@ -385,6 +540,8 @@ class CarMapRenderer(
 
     private companion object {
         const val THREADS = 3
+        const val ANIM_DURATION_MS = 900L
+        const val ANIM_FRAME_MS = 33L
         const val ATTRIBUTION = "© OpenStreetMap contributors"
 
         val PIN_CRITICAL = Color.parseColor("#DC2626")

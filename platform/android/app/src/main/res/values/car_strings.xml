@@ -31,7 +31,7 @@
     <string name="car_msg_sos_already">An SOS was already sent a moment ago.</string>
     <string name="car_msg_gps_phone">Open Watchman on phone for GPS</string>
     <string name="car_no_incidents">No incidents nearby</string>
-    <string name="car_new_updates">New updates · tap refresh</string>
+    <string name="car_new_updates">New updates · tap recenter</string>
     <string name="car_offline_updated">Offline · updated %1$s</string>
 
     <!-- Map rows -->

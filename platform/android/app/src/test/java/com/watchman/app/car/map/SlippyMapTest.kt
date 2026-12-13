@@ -175,13 +175,13 @@ class SlippyMapTest {
     }
 
     @Test
-    fun zoomAroundFocus_factorOneIsNoOp() {
+    fun zoomAroundFocus_zeroDeltaIsNoOp() {
         val (zoom, panX, panY) = SlippyMap.zoomAroundFocus(
             zoom = 15.0, panX = 10f, panY = -4f,
             focusX = 1200.0, focusY = 500.0,
             anchorScreenX = 1400.0, anchorScreenY = 540.0,
             centerLat = joburgLat, centerLng = joburgLng,
-            scaleFactor = 1.0,
+            zoomDelta = 0.0,
         )
         assertEquals(15.0, zoom, 0.0)
         assertEquals(10f, panX, 0.0f)
@@ -189,21 +189,21 @@ class SlippyMapTest {
     }
 
     @Test
-    fun zoomAroundFocus_zoomsInByFactorAndClamps() {
+    fun zoomAroundFocus_deltaClampsAtMax() {
         val (zoom, _, _) = SlippyMap.zoomAroundFocus(
             zoom = 15.0, panX = 0f, panY = 0f,
             focusX = 1400.0, focusY = 540.0,
             anchorScreenX = 1400.0, anchorScreenY = 540.0,
             centerLat = joburgLat, centerLng = joburgLng,
-            scaleFactor = 1.5,
+            zoomDelta = 10.0,
         )
-        assertEquals(SlippyMap.MAX_ZOOM, zoom, 1e-9) // 15 * 1.5 = 22.5 clamps to 19
+        assertEquals(SlippyMap.MAX_ZOOM, zoom, 1e-9) // 15 + 10 clamps to 19
         assertEquals(SlippyMap.MAX_ZOOM, SlippyMap.zoomAroundFocus(
             zoom = 17.5, panX = 0f, panY = 0f,
             focusX = 1400.0, focusY = 540.0,
             anchorScreenX = 1400.0, anchorScreenY = 540.0,
             centerLat = joburgLat, centerLng = joburgLng,
-            scaleFactor = 4.0,
+            zoomDelta = 10.0,
         ).first, 0.0)
     }
 
@@ -225,7 +225,7 @@ class SlippyMapTest {
             focusX = focusX, focusY = focusY,
             anchorScreenX = anchorX, anchorScreenY = anchorY,
             centerLat = joburgLat, centerLng = joburgLng,
-            scaleFactor = 16.0 / 15.0,
+            zoomDelta = 1.0,
         )
         assertEquals(16.0, newZoom, 1e-9)
         val newCentre = SlippyMap.latLngToWorldPx(joburgLat, joburgLng, newZoom)
@@ -236,12 +236,12 @@ class SlippyMapTest {
 
     @Test
     fun displayZoom_drawsTilesLargerWithoutFetchingHigherZoom() {
-        // At the default logical zoom 18 tiles are fetched at z18, drawn at 256 * 1.4 px.
-        assertEquals(18.0, SlippyMap.DEFAULT_ZOOM, 0.0)
+        // At the default logical zoom 17 tiles are fetched at z17, drawn at 256 * 1.4 px.
+        assertEquals(17.0, SlippyMap.DEFAULT_ZOOM, 0.0)
         assertEquals(19.0, SlippyMap.MAX_ZOOM, 0.0)
-        assertEquals(18, SlippyMap.tileZoomFor(SlippyMap.DEFAULT_ZOOM))
+        assertEquals(17, SlippyMap.tileZoomFor(SlippyMap.DEFAULT_ZOOM))
         assertEquals(256.0 * SlippyMap.TILE_DRAW_SCALE, SlippyMap.drawnTileSizePx(SlippyMap.DEFAULT_ZOOM), 0.5)
-        assertEquals(18.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(18.0), 1e-9)
+        assertEquals(17.0 + kotlin.math.log2(SlippyMap.TILE_DRAW_SCALE), SlippyMap.displayZoom(17.0), 1e-9)
     }
 
     @Test
@@ -264,6 +264,53 @@ class SlippyMapTest {
         assertTrue(luminance(day.attribution) < 80.0)
         assertTrue(luminance(night.background) < 80.0)
         assertTrue(luminance(night.attribution) > 200.0)
+    }
+
+    @Test
+    fun pinchZoomDelta_dampsLog2ClampsPerEventAndStepsExactlyOneLevelForDiscreteFactors() {
+        assertEquals(0.0, SlippyMap.pinchZoomDelta(1.0), 1e-12)
+        // Small pinch: log2(1.1) levels, damped by 0.6, under the 0.25/event cap.
+        assertEquals(kotlin.math.log2(1.1) * 0.6, SlippyMap.pinchZoomDelta(1.1), 1e-9)
+        assertEquals(-kotlin.math.log2(1.1) * 0.6, SlippyMap.pinchZoomDelta(1.0 / 1.1), 1e-9)
+        // Fast pinch: |log2| >= 0.9 in one event is a discrete tap — exactly one level.
+        assertEquals(1.0, SlippyMap.pinchZoomDelta(2.0), 0.0)
+        assertEquals(-1.0, SlippyMap.pinchZoomDelta(0.5), 0.0)
+        // Just below the discrete threshold the per-event cap still applies.
+        assertEquals(0.25, SlippyMap.pinchZoomDelta(kotlin.math.pow(2.0, 0.8)), 1e-9)
+        assertEquals(-0.25, SlippyMap.pinchZoomDelta(kotlin.math.pow(2.0, -0.8)), 1e-9)
+        // Jitter/invalid factors change nothing.
+        assertEquals(0.0, SlippyMap.pinchZoomDelta(0.0), 0.0)
+        assertEquals(0.0, SlippyMap.pinchZoomDelta(-2.0), 0.0)
+        assertEquals(0.0, SlippyMap.pinchZoomDelta(Double.NaN), 0.0)
+        assertEquals(0.0, SlippyMap.pinchZoomDelta(Double.POSITIVE_INFINITY), 0.0)
+    }
+
+    @Test
+    fun zoomForScaleFactor_clampsToMinMax() {
+        assertEquals(19.0, SlippyMap.zoomForScaleFactor(18.5, 2.0), 0.0)
+        assertEquals(11.0, SlippyMap.zoomForScaleFactor(11.5, 0.5), 0.0)
+        assertEquals(17.0, SlippyMap.zoomForScaleFactor(17.0, 1.0), 0.0)
+    }
+
+    @Test
+    fun interpolateLatLng_clampsFractionAndNeverOvershoots() {
+        val mid = SlippyMap.interpolateLatLng(joburgLat, joburgLng, joburgLat + 1.0, joburgLng + 2.0, 0.5)
+        assertEquals(joburgLat + 0.5, mid.first, 1e-12)
+        assertEquals(joburgLng + 1.0, mid.second, 1e-12)
+        // Past the end (and before the start) it pins to the endpoints, never beyond.
+        val pastEnd = SlippyMap.interpolateLatLng(joburgLat, joburgLng, joburgLat + 1.0, joburgLng + 2.0, 1.5)
+        assertEquals(joburgLat + 1.0, pastEnd.first, 1e-12)
+        assertEquals(joburgLng + 2.0, pastEnd.second, 1e-12)
+        val beforeStart = SlippyMap.interpolateLatLng(joburgLat, joburgLng, joburgLat + 1.0, joburgLng + 2.0, -1.0)
+        assertEquals(joburgLat, beforeStart.first, 1e-12)
+        assertEquals(joburgLng, beforeStart.second, 1e-12)
+    }
+
+    @Test
+    fun interpolateLatLng_takesShortWayAcrossAntimeridian() {
+        val mid = SlippyMap.interpolateLatLng(0.0, 179.0, 0.0, -179.0, 0.5)
+        assertEquals(0.0, mid.first, 1e-12)
+        assertEquals(180.0, kotlin.math.abs(mid.second), 1e-12)
     }
 
     @Test
