@@ -17,7 +17,8 @@ import {
   FaSpinner
 } from "react-icons/fa";
 import toast from "../utils/notify";
-import { devLog } from "../utils/devLog";
+import { devLog, devWarn } from "../utils/devLog";
+import { usePromptDialog } from "../components/ui/PromptDialog";
 import StructuredEvidenceList, { normalizeMediaUrls } from "../components/evidence/StructuredEvidenceList";
 import ThemeToggle from "../components/ThemeToggle";
 import BrandedLoader from "../components/layout/BrandedLoader";
@@ -87,7 +88,7 @@ async function createResidentStatusEvents({
 
   const { error } = await supabase.from("resident_report_events").insert(payload);
   if (error) {
-    console.warn("resident_report_events insert:", error.message);
+    devWarn("resident_report_events insert:", error.message);
   }
 }
 
@@ -281,6 +282,7 @@ export default function IncidentModeration() {
   const [error, setError] = useState(null);
   const [processing, setProcessing] = useState(null);
   const [shareIncident, setShareIncident] = useState(null);
+  const [promptFor, promptDialog] = usePromptDialog();
   
   // Track processed IDs to prevent re-appearing (cache-busting)
   const processedIds = useRef(new Set());
@@ -345,7 +347,7 @@ export default function IncidentModeration() {
       lastFetchTime.current = now;
     } catch (err) {
       if (gen !== loadGen.current) return;
-      console.error("Error fetching incidents:", err);
+      devWarn("Error fetching incidents:", err);
       setError(friendlyError(err));
       if (!silent) toast.error("Failed to load pending incidents");
     } finally {
@@ -521,7 +523,7 @@ export default function IncidentModeration() {
       setTimeout(() => verifyRemoval(id, 'approved'), 500);
       
     } catch (err) {
-      console.error("Approve failed:", err);
+      devWarn("Approve failed:", err);
       toast.error(`Failed to approve: ${err.message}`);
       
       // Revert optimistic update
@@ -534,7 +536,12 @@ export default function IncidentModeration() {
 
   const handleReject = async (id) => {
     if (processing) return;
-    const reasonRaw = prompt("Reason for rejection (optional):");
+    const reasonRaw = await promptFor({
+      title: "Reject incident",
+      label: "Reason for rejection (optional):",
+      confirmLabel: "Reject",
+      destructive: true,
+    });
     // Cancel returns null; empty string / whitespace means reject with no reason.
     if (reasonRaw === null) return;
     const reason = String(reasonRaw).trim() || null;
@@ -573,7 +580,7 @@ export default function IncidentModeration() {
       setTimeout(() => verifyRemoval(id, 'rejected'), 500);
       
     } catch (err) {
-      console.error("Reject failed:", err);
+      devWarn("Reject failed:", err);
       toast.error(`Rejection failed: ${err.message}`);
       
       processedIds.current.delete(id);
@@ -596,11 +603,11 @@ export default function IncidentModeration() {
 
       // If still exists as pending, force refresh
       if (data?.status === 'pending') {
-        console.warn(`Incident ${id} still pending after ${expectedStatus}, forcing refresh`);
+        devWarn(`Incident ${id} still pending after ${expectedStatus}, forcing refresh`);
         fetchPendingIncidents({ force: true });
       }
     } catch (err) {
-      console.error("Verification failed:", err);
+      devWarn("Verification failed:", err);
     }
   };
 
@@ -710,6 +717,7 @@ export default function IncidentModeration() {
         </div>
       </div>
 
+      {promptDialog}
       <ShareToCityHubSheet
         open={Boolean(shareIncident)}
         onClose={() => setShareIncident(null)}

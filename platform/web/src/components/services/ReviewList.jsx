@@ -1,5 +1,7 @@
 import { useState } from "react";
 import toast from "../../utils/notify";
+import { useConfirmDialog } from "../ui/ConfirmDialog";
+import { usePromptDialog } from "../ui/PromptDialog";
 import ReportContentButton from "../community/ReportContentButton";
 import StarRating from "./StarRating";
 import {
@@ -19,6 +21,8 @@ function ReviewItem({ review, isOwner, canModerate, onChanged }) {
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState(review.owner_reply ?? "");
   const [busy, setBusy] = useState(false);
+  const [confirmAction, confirmDialog] = useConfirmDialog();
+  const [promptFor, promptDialog] = usePromptDialog();
 
   async function run(action, okMessage) {
     if (busy) return;
@@ -35,8 +39,13 @@ function ReviewItem({ review, isOwner, canModerate, onChanged }) {
     }
   }
 
-  function hide() {
-    const reason = window.prompt("Reason for hiding this review (shown to the reviewer):", "");
+  async function hide() {
+    const reason = await promptFor({
+      title: "Hide review",
+      label: "Reason for hiding this review (shown to the reviewer):",
+      confirmLabel: "Hide",
+      destructive: true,
+    });
     if (reason === null) return;
     if (!reason.trim()) {
       toast.error("Please give a reason.");
@@ -45,8 +54,13 @@ function ReviewItem({ review, isOwner, canModerate, onChanged }) {
     void run(() => hideServiceReview(review.id, reason.trim()), "Review hidden.");
   }
 
-  function remove() {
-    if (!window.confirm("Delete your review?")) return;
+  async function remove() {
+    if (!(await confirmAction({
+      title: "Delete review?",
+      message: "Delete your review?",
+      confirmLabel: "Delete",
+      destructive: true,
+    }))) return;
     void run(() => deleteMyServiceReview(review.id), "Review deleted.");
   }
 
@@ -101,18 +115,20 @@ function ReviewItem({ review, isOwner, canModerate, onChanged }) {
           </button>
         ) : null}
         {review.is_mine ? (
-          <button type="button" disabled={busy} onClick={remove} className={LINK_BTN}>
+          <button type="button" disabled={busy} onClick={() => void remove()} className={LINK_BTN}>
             Delete my review
           </button>
         ) : (
           <ReportContentButton contentType="service_review" contentId={review.id} />
         )}
         {canModerate && !review.is_mine ? (
-          <button type="button" disabled={busy} onClick={hide} className={LINK_BTN}>
+          <button type="button" disabled={busy} onClick={() => void hide()} className={LINK_BTN}>
             Hide
           </button>
         ) : null}
       </div>
+      {confirmDialog}
+      {promptDialog}
     </li>
   );
 }

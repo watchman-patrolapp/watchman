@@ -9,6 +9,8 @@ import {
   FaTimes,
 } from 'react-icons/fa';
 import toast from '../utils/notify';
+import { useConfirmDialog } from '../components/ui/ConfirmDialog';
+import { devWarn } from '../utils/devLog';
 import ThemeToggle from '../components/ThemeToggle';
 import BrandedLoader from '../components/layout/BrandedLoader';
 import { useAuth } from '../auth/useAuth';
@@ -92,12 +94,13 @@ export default function Hotspots() {
   const loadGen = useRef(0);
   const checksGen = useRef(0);
   const [deleteBusyId, setDeleteBusyId] = useState(null);
+  const [confirmRemove, confirmDialog] = useConfirmDialog();
 
   const load = useCallback(async () => {
     const gen = ++loadGen.current;
     try {
       const camPromise = fetchCameraSpots().catch((err) => {
-        console.warn('Could not load camera spots', err);
+        devWarn('Could not load camera spots', err);
         return [];
       });
       const [ev, cam] = await Promise.all([fetchHotspotEvents(), camPromise]);
@@ -173,7 +176,12 @@ export default function Hotspots() {
 
   const removeEvent = async (ev) => {
     if (deleteBusyId) return;
-    if (!window.confirm(`Remove pin at ${ev.address}?`)) return;
+    if (!(await confirmRemove({
+      title: "Remove pin?",
+      message: `Remove pin at ${ev.address}?`,
+      confirmLabel: "Remove",
+      destructive: true,
+    }))) return;
     setDeleteBusyId(ev.id);
     try {
       await deleteHotspotEvent(ev.id);
@@ -189,7 +197,12 @@ export default function Hotspots() {
 
   const removeCamera = async (cam) => {
     if (deleteBusyId) return;
-    if (!window.confirm(`Remove camera “${cam.name}”?`)) return;
+    if (!(await confirmRemove({
+      title: "Remove camera?",
+      message: `Remove camera “${cam.name}”?`,
+      confirmLabel: "Remove",
+      destructive: true,
+    }))) return;
     setDeleteBusyId(cam.id);
     try {
       await deleteCameraSpot(cam.id);
@@ -518,6 +531,7 @@ export default function Hotspots() {
           </div>
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

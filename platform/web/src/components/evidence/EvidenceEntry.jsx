@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FaCamera, FaImage, FaTimes, FaMapMarkerAlt } from 'react-icons/fa';
 import { MAX_IMAGES_PER_EVIDENCE_ENTRY } from '../../utils/evidenceHelpers';
+import toast from '../../utils/notify';
 
 export default function EvidenceEntry({ 
   entry, 
@@ -16,7 +17,7 @@ export default function EvidenceEntry({
     const selectedFiles = Array.from(e.target.files);
     const current = entry.files?.length || 0;
     if (current + selectedFiles.length > MAX_IMAGES_PER_EVIDENCE_ENTRY) {
-      alert(`Maximum ${MAX_IMAGES_PER_EVIDENCE_ENTRY} images allowed per entry`);
+      toast.error(`Maximum ${MAX_IMAGES_PER_EVIDENCE_ENTRY} images allowed per entry`);
       return;
     }
     
