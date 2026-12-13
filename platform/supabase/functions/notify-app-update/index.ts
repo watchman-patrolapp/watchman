@@ -119,23 +119,48 @@ Deno.serve(async (req) => {
   const input = parsed.input;
 
   // --- Targeting -----------------------------------------------------------
-  const { data: tokenRows, error: tokErr } = await supabase
-    .from("user_push_tokens")
-    .select("token, user_id, platform")
-    .eq("platform", "android");
-  if (tokErr) {
-    console.error("notify-app-update user_push_tokens:", tokErr.message);
+  // PostgREST caps a single select at max_rows (1000), so page both tables
+  // with .range() (stable order on a unique column) to reach every device.
+  async function fetchAndroidRows<T>(table: string, columns: string, orderBy: string): Promise<T[]> {
+    const rows: T[] = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from(table)
+        .select(columns)
+        .eq("platform", "android")
+        .order(orderBy, { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      rows.push(...(data as T[]));
+      if (data.length < pageSize) break;
+    }
+    return rows;
+  }
+
+  let tokenRows: PushTokenRow[];
+  try {
+    tokenRows = await fetchAndroidRows<PushTokenRow>("user_push_tokens", "token, user_id, platform", "token");
+  } catch (tokErr) {
+    console.error("notify-app-update user_push_tokens:", (tokErr as Error).message);
     return json(headers, 500, { error: "token_query_failed" });
   }
 
-  const { data: versionRows } = await supabase
-    .from("user_app_versions")
-    .select("user_id, platform, app_version_code")
-    .eq("platform", "android");
+  let versionRows: AppVersionRow[] = [];
+  try {
+    versionRows = await fetchAndroidRows<AppVersionRow>(
+      "user_app_versions",
+      "user_id, platform, app_version_code",
+      "user_id",
+    );
+  } catch {
+    versionRows = [];
+  }
 
   const selected = selectAppUpdateRecipients({
-    tokens: (tokenRows ?? []) as PushTokenRow[],
-    versions: (versionRows ?? []) as AppVersionRow[],
+    tokens: tokenRows,
+    versions: versionRows,
     targetMode: input.targetMode,
     targetVersionCode: input.targetVersionCode,
   });

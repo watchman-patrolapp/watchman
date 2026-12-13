@@ -25,6 +25,7 @@ import {
   FaUserShield,
   FaUsers,
 } from "react-icons/fa";
+import { isNativePlatform } from "../../utils/nativePlatform";
 
 function itemVisible(item) {
   return item.show !== false;
@@ -234,7 +235,7 @@ export default function AdminToolsMenu({
         to: "/admin/billing",
         icon: FaCreditCard,
         tone: "bg-emerald-700",
-        show: isPlatformConsoleUser,
+        show: isPlatformConsoleUser && !isNativePlatform(),
       },
       {
         id: "analytics",
@@ -299,7 +300,7 @@ export default function AdminToolsMenu({
     return [
       { id: "operations", title: "Operations", hint: "Daily watch work", items: operations },
       { id: "people", title: "People", hint: "Users and households", items: people },
-      { id: "platform", title: "Platform", hint: "Billing and partners", items: platform },
+      { id: "platform", title: "Platform", hint: isNativePlatform() ? "Partners" : "Billing and partners", items: platform },
       { id: "reference", title: "Reference", hint: "Guides", items: reference },
     ].filter((group) => group.items.length > 0);
   }, [
