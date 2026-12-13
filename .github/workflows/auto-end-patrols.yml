@@ -1,0 +1,56 @@
+name: Auto End Patrols
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  auto-end-patrols:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Trigger Auto End Patrols Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "SUPABASE_URL and CRON_SECRET secrets are required"
+            exit 1
+          fi
+
+          echo "=== Triggering Edge Function ==="
+          echo "URL: ${SUPABASE_URL}/functions/v1/auto-end-patrols"
+
+          HEADERS=(-H "Content-Type: application/json" -H "x-cron-secret: ${CRON_SECRET}")
+          # Gateway often expects an apikey header; use the anon key only (never the service role).
+          if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
+            HEADERS+=(-H "apikey: ${SUPABASE_ANON_KEY}" -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          fi
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "${SUPABASE_URL}/functions/v1/auto-end-patrols" \
+            "${HEADERS[@]}" \
+            -d '{"trigger": "scheduled-auto-end-patrols"}')
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          echo "Response: $BODY"
+          echo "HTTP Status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+            echo "Auto-end patrols triggered successfully"
+            exit 0
+          else
+            echo "Failed with status $HTTP_CODE"
+            exit 1
+          fi

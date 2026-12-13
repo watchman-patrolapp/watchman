@@ -17,10 +17,10 @@ import {
   canUseOfflineSosQueue,
   newSosLocalId,
   shapeBroadcastResult,
+  shapeSosRpcResult,
 } from "./sosDelivery";
 import { fetchUserLabelMap } from "./profileUserLabels";
 import { parsePatrolTime } from "./watchTime";
-import { coordsColumns, isMissingCoordColumnError } from "./incidentCoords";
 
 export function formatSosTimestamp(value) {
   const d = parsePatrolTime(value);
@@ -77,14 +77,22 @@ async function loadHouseholdCard(user) {
 }
 
 /**
- * Creates an SOS analytics incident (not a moderation item) + sos_alerts row.
+ * Sends an SOS through the atomic `resident_send_sos` RPC: the incident, the
+ * sos_alerts row and the critical patrol chat message are written in one
+ * server transaction, so there is no client-side compensating delete any
+ * more. `clientId` is generated once per arm gesture (callers may pass one,
+ * e.g. the offline queue preserving it across reconnect replays); the RPC
+ * dedupes on (resident_id, client_id) and on a 2-minute active-alert window,
+ * returning `already_sent` instead of creating duplicates.
  */
 export async function triggerResidentSos({
   user,
   organizationId,
   notes,
-  triggerType = "hold",
+  // Queued SOS objects carry a legacy triggerType; the RPC pins 'hold'
+  // server-side (mirroring widget_send_resident_sos), so it is not forwarded.
   coords: coordsOverride = null,
+  clientId = null,
 } = {}) {
   if (!user?.id) {
     throw new Error("You must be signed in to send an SOS.");
@@ -101,65 +109,57 @@ export async function triggerResidentSos({
   if (!orgId) {
     throw new Error("Select or join a neighbourhood before sending an SOS.");
   }
-  const locationLabel = homeAddress
-    ? homeAddress
-    : coords
-      ? `${coords.latitude}, ${coords.longitude}`
-      : "Location unavailable";
 
-  const incidentRow = {
-    type: "SOS",
-    // Residents create pending incidents only (Batch 7 trigger pins this too);
-    // the SOS board reads sos_alerts, not incidents.status.
-    status: "pending",
-    description,
-    submitted_by: user.id,
-    submitted_by_name: card.fullName,
-    location: locationLabel,
-    incident_date: new Date().toISOString(),
-    reporter_id: user.id,
-    organization_id: orgId,
-    title: "Resident SOS",
-  };
-  const insertIncident = (row) => supabase.from("incidents").insert(row).select("id").single();
-  const coordCols = coordsColumns(coords);
-  let { data: incident, error: incidentErr } = await insertIncident({ ...incidentRow, ...coordCols });
-  if (incidentErr && Object.keys(coordCols).length > 0 && isMissingCoordColumnError(incidentErr)) {
-    ({ data: incident, error: incidentErr } = await insertIncident(incidentRow));
-  }
-  if (incidentErr) throw incidentErr;
-
-  const sosPayload = {
-    incident_id: incident.id,
-    resident_id: user.id,
-    trigger_type: triggerType === "hold" ? "hold" : triggerType || "button",
-    auto_location_accuracy: coords ? Math.round(coords.accuracy || 0) : null,
-    escalation_level: 0,
-    organization_id: orgId,
-  };
-  let { error: sosErr } = await supabase.from("sos_alerts").insert(sosPayload);
-  if (sosErr && triggerType === "hold") {
-    ({ error: sosErr } = await supabase.from("sos_alerts").insert({
-      ...sosPayload,
-      trigger_type: "button",
-    }));
-  }
-  if (sosErr) {
-    await supabase.from("incidents").delete().eq("id", incident.id);
-    throw sosErr;
-  }
-
-  const chat = await deliverSosChat({
-    user,
-    coords,
-    description,
-    orgId,
+  const sosClientId = clientId || newSosLocalId();
+  const chatText = buildSosChatText({
+    senderName: card.fullName,
     homeAddress,
-    card,
-    incidentId: incident.id,
+    phone: card.phone,
+    description,
   });
 
-  return { incidentId: incident.id, coords, card, chat, homeAddress, description, orgId };
+  const { data, error } = await supabase.rpc("resident_send_sos", {
+    p_lat: coords && Number.isFinite(coords.latitude) ? coords.latitude : null,
+    p_lng: coords && Number.isFinite(coords.longitude) ? coords.longitude : null,
+    p_accuracy:
+      coords && Number.isFinite(coords.accuracy) ? coords.accuracy : null,
+    p_text: chatText,
+    p_client_id: sosClientId,
+  });
+  if (error) throw error;
+
+  const rpc = shapeSosRpcResult(data, sosClientId);
+  if (!rpc.ok) {
+    throw new Error(
+      rpc.status === "signed_out"
+        ? "You must be signed in to send an SOS."
+        : rpc.status === "no_org"
+          ? "Select or join a neighbourhood before sending an SOS."
+          : "Couldn’t send the SOS. Try again or call SAPS."
+    );
+  }
+
+  const chat = {
+    ok: rpc.chatOk,
+    localId: sosClientId,
+    text: chatText,
+    alertId: rpc.alertId,
+    chatMessageId: rpc.chatMessageId,
+    alreadySent: rpc.alreadySent,
+  };
+
+  return {
+    incidentId: rpc.incidentId,
+    alertId: rpc.alertId,
+    coords,
+    card,
+    chat,
+    homeAddress,
+    description,
+    orgId: data?.organization_id || orgId,
+    clientId: sosClientId,
+    alreadySent: rpc.alreadySent,
+  };
 }
 
 /**
@@ -171,6 +171,7 @@ export async function queueResidentSosForLater({
   organizationId,
   notes,
   triggerType = "hold",
+  clientId = null,
 } = {}) {
   if (!canUseOfflineSosQueue()) {
     return { ok: false, error: "This device cannot queue an SOS." };
@@ -185,6 +186,7 @@ export async function queueResidentSosForLater({
   const localId = newSosLocalId();
   const item = buildPendingSosQueueItem({
     localId,
+    clientId: clientId || localId,
     user,
     organizationId,
     notes,

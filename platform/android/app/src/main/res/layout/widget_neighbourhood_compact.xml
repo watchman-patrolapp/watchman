@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Watchman Neighbourhood, compact: patrol status plus SOS and Quick report. -->
+<!-- Watchman Neighbourhood, compact: SOS and Quick report. No patrol presence. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wr_root"
     android:layout_width="match_parent"
@@ -19,38 +19,6 @@
             android:layout_height="32dp"
             android:contentDescription="@string/widget_logo_cd"
             android:src="@drawable/ic_widget_logo" />
-
-        <LinearLayout
-            android:id="@+id/wr_patrol"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/wr_patrol_icon"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/ic_widget_torch_patroller_off" />
-
-            <TextView
-                android:id="@+id/wr_patrol_on"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/widget_patrol_active"
-                android:textColor="@color/wm_green"
-                android:textSize="9sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/wr_patrol_off"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/widget_no_patrol"
-                android:textColor="@color/wm_text_secondary"
-                android:textSize="9sp" />
-        </LinearLayout>
 
         <TextView
             android:id="@+id/wr_message"
