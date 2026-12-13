@@ -234,7 +234,7 @@ function MapBoundsSetter({ patrols }) {
   return null;
 }
 
-/** OSM CDN can rate-limit or fail; switch to Carto after a burst of tile errors. */
+/** OSM CDN can rate-limit or fail; fall back to the non-subdomain OSM host after a burst of tile errors. */
 const TILE_SOURCES = [
   {
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -243,10 +243,9 @@ const TILE_SOURCES = [
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   },
   {
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-    subdomains: 'abcd',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   },
 ];
 
@@ -275,7 +274,7 @@ function ResilientPatrolTileLayer() {
       key={sourceIndex}
       attribution={src.attribution}
       url={src.url}
-      subdomains={src.subdomains}
+      {...(src.subdomains ? { subdomains: src.subdomains } : {})}
       maxZoom={19}
       eventHandlers={{ tileerror: bumpTileError }}
     />
