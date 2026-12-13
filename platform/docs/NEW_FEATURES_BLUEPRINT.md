@@ -1,3 +1,5 @@
+> **Living decision log:** This blueprint is a living record of decisions, not a statement that every proposal below is built. In particular, its 14 October 2026 money-removal decision ("no money in the app", v3) is already reflected in current code — treat any money-related proposal elsewhere in this document as superseded by that decision.
+
 # Watchman — New Features Blueprint (v3)
 
 *Drafted: 3 October 2026 · Revised: 21 October 2026 (v4) · Status: **proposal / build-ready draft** · Owner: Theescombe Fibre*
