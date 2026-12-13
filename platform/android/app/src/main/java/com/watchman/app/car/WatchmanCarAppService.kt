@@ -2,6 +2,7 @@ package com.watchman.app.car
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import androidx.car.app.CarAppService
 import androidx.car.app.Screen
 import androidx.car.app.ScreenManager
@@ -60,7 +61,7 @@ class WatchmanCarSession : Session() {
      */
     private fun registerMapRenderer() {
         if (mapRenderer != null) return
-        val renderer = CarMapRenderer(carContext, CarMapRuntime.state)
+        val renderer = CarMapRenderer(carContext, CarMapRuntime.state, isDarkModeProvider = { carContext.isDarkMode })
         if (renderer.register(carContext)) {
             mapRenderer = renderer
             CarMapRuntime.renderer = renderer
@@ -78,6 +79,12 @@ class WatchmanCarSession : Session() {
             return SosAlertScreen(carContext, sosId, null)
         }
         return PatrolMapScreen(carContext)
+    }
+
+    /** Day/night flip (headlights/time): poke the map so it redraws in the new mode. */
+    override fun onCarConfigurationChanged(newConfiguration: Configuration) {
+        super.onCarConfigurationChanged(newConfiguration)
+        CarMapRuntime.poke()
     }
 
     override fun onNewIntent(intent: Intent) {

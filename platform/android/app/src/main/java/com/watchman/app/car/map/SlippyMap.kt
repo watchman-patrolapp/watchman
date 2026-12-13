@@ -5,6 +5,7 @@ import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sinh
@@ -23,7 +24,14 @@ object SlippyMap {
     const val TILE_SIZE = 256.0
     const val MIN_ZOOM = 11.0
     const val MAX_ZOOM = 18.0
-    const val DEFAULT_ZOOM = 15.0
+    const val DEFAULT_ZOOM = 17.0
+
+    /**
+     * Tiles are drawn this much larger than their native 256px (screen-space only): the
+     * renderer projects at [displayZoom] but still fetches at [tileZoomFor] of the logical
+     * zoom, so labels render bigger without fetching a higher tile zoom.
+     */
+    const val TILE_DRAW_SCALE = 1.4
 
     /** Web Mercator diverges at the poles; slippy maps clamp to this latitude. */
     private const val MAX_LATITUDE = 85.05112878
@@ -167,6 +175,43 @@ object SlippyMap {
     }
 
     fun tileZoomFor(zoom: Double): Int = clampZoom(zoom).roundToInt().coerceIn(MIN_ZOOM.toInt(), MAX_ZOOM.toInt())
+
+    /**
+     * Screen-space zoom the renderer projects at: the logical [zoom] (the space
+     * MIN/MAX/DEFAULT and pinch clamping live in) shifted by log2([TILE_DRAW_SCALE]), so a
+     * fetched tile is drawn at TILE_SIZE * TILE_DRAW_SCALE px when zoom is integral.
+     * Pan is in screen pixels and pinch adjustments depend only on screen offsets and the
+     * zoom ratio, so both are unchanged by this constant offset.
+     */
+    fun displayZoom(zoom: Double): Double = zoom + log2(TILE_DRAW_SCALE)
+
+    /** On-screen size (px) one fetched tile is drawn at for logical [zoom]. */
+    fun drawnTileSizePx(zoom: Double): Double = TILE_SIZE * 2.0.pow(displayZoom(zoom) - tileZoomFor(zoom))
+
+    /** How a cached tile bitmap should be painted for the current day/night mode. */
+    enum class TileDrawStyle { PLAIN, DARK_FILTER, SKIP }
+
+    /**
+     * Raw OSM tiles (the only kind [TileStore] writes) are drawn plain in day mode and
+     * through the dark filter at night; a legacy pre-darkened bitmap is only correct at
+     * night, so it is skipped by day rather than shown dark-on-light.
+     */
+    fun tileDrawStyle(isDarkMode: Boolean, cachedDark: Boolean): TileDrawStyle = when {
+        cachedDark && isDarkMode -> TileDrawStyle.PLAIN
+        cachedDark -> TileDrawStyle.SKIP
+        isDarkMode -> TileDrawStyle.DARK_FILTER
+        else -> TileDrawStyle.PLAIN
+    }
+
+    /** ARGB colours behind/around the tiles (background, grid, attribution text). */
+    data class MapPalette(val background: Int, val grid: Int, val attribution: Int)
+
+    /** Light backdrop with dark attribution by day; the existing dark palette at night. */
+    fun mapPalette(isDarkMode: Boolean): MapPalette = if (isDarkMode) {
+        MapPalette(0xFF14181F.toInt(), 0x12FFFFFF.toInt(), 0xBEFFFFFF.toInt())
+    } else {
+        MapPalette(0xFFF5F1E8.toInt(), 0x18000000.toInt(), 0xC81F2937.toInt())
+    }
 }
 
 /** Pixel rect in surface coordinates. Pure-JVM stand-in for `android.graphics.Rect`. */
