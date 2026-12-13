@@ -1,500 +1,514 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "../utils/notify";
 import { supabase } from "../supabase/client";
 import { useAuth } from "../auth/useAuth";
 import { canAccessPlatformConsole } from "../auth/platformRoles";
 import PageHeader from "../components/layout/PageHeader";
+import InvoiceGeneratorModal from "../components/billing/InvoiceGeneratorModal";
+import RecordPaymentModal from "../components/billing/RecordPaymentModal";
+import FeeBandsSettingsDrawer from "../components/billing/FeeBandsSettingsDrawer";
+import AuditLogDrawer from "../components/billing/AuditLogDrawer";
 import {
   DEFAULT_BILLING_CATALOG,
-  annualFeeScheduleCopy,
-  countLocalMembersByOrg,
-  feeUserNoun,
-  getOrganizationSubscriptionView,
+  computeBillingState,
+  countBillableMembersByOrg,
+  countResidentMembersByOrg,
+  effectiveAnnualFee,
+  feeBandsFor,
+  formatMoney,
   loadBillingCatalog,
-  parseListPriceZar,
-  suggestedAnnualFeeZar,
+  normalizeBillingCatalog,
 } from "../utils/organizationBilling";
-import { formatWatchDate } from "../utils/watchTime";
+
+const TABS = [
+  { key: "nw_group", label: "Neighbourhood Watches", staffNoun: "patrollers" },
+  { key: "security_company", label: "Security Companies", staffNoun: "staff / operators" },
+];
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "trial", label: "Trial" },
+  { key: "active", label: "Active" },
+  { key: "grace", label: "Grace" },
+  { key: "expired_readonly", label: "Read-Only" },
+  { key: "sponsored", label: "Free / Sponsored" },
+];
+
+function statusPill(state) {
+  const d = state.days_remaining;
+  switch (state.billing_state) {
+    case "sponsored": return { text: "Free / Sponsored", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" };
+    case "active": return { text: "Active · Paid", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200" };
+    case "trial": return { text: `6-Mo Trial · ${d ?? "—"}d left`, cls: "bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200" };
+    case "grace": return { text: `Grace · ${d ?? "—"}d left`, cls: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" };
+    default: return { text: "Read-Only", cls: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200" };
+  }
+}
+
+const inputCls = "mt-1 w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white";
+const btnCls = "rounded-lg border border-gray-300 dark:border-gray-600 px-2.5 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700";
 
 export default function BillingDashboard() {
   const { user } = useAuth();
-  const [subscriptions, setSubscriptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [savingCatalog, setSavingCatalog] = useState(false);
-  const [savingPrice, setSavingPrice] = useState(false);
-  const [organizations, setOrganizations] = useState([]);
-  const [memberCounts, setMemberCounts] = useState({});
-  const [selectedOrgId, setSelectedOrgId] = useState("");
+  const allowed = canAccessPlatformConsole(user?.platformRole);
+  const [orgs, setOrgs] = useState([]);
+  const [billableCounts, setBillableCounts] = useState({});
+  const [residentCounts, setResidentCounts] = useState({});
+  const [cityById, setCityById] = useState({});
   const [catalog, setCatalog] = useState(DEFAULT_BILLING_CATALOG);
-  const [catalogForm, setCatalogForm] = useState(DEFAULT_BILLING_CATALOG);
-  const [listPrice, setListPrice] = useState("");
-  const [form, setForm] = useState({
-    tier: "standard",
-    amount_zar: suggestedAnnualFeeZar(0, "nw_group"),
-    payment_status: "pending",
-    notes: "",
-  });
-  const subsGen = useRef(0);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState("nw_group");
+  const [currency, setCurrency] = useState("ZAR");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditEntries, setAuditEntries] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [busyOrgId, setBusyOrgId] = useState(null);
+  const [invoiceOrg, setInvoiceOrg] = useState(null);
+  const [paymentOrg, setPaymentOrg] = useState(null);
+  const [customOrg, setCustomOrg] = useState(null);
+  const [extendOrg, setExtendOrg] = useState(null);
+  const [noteOrg, setNoteOrg] = useState(null);
+  const [savingCatalog, setSavingCatalog] = useState(false);
+  // small modal form state
+  const [customZar, setCustomZar] = useState("");
+  const [customUsd, setCustomUsd] = useState("");
+  const [customCurrency, setCustomCurrency] = useState("ZAR");
+  const [extendMonths, setExtendMonths] = useState(6);
+  const [sponsoredNoteDraft, setSponsoredNoteDraft] = useState("");
 
-  const loadSubscriptions = useCallback(async () => {
-    if (!selectedOrgId) return;
-    const gen = ++subsGen.current;
+  const loadAll = useCallback(async () => {
+    if (!allowed) { setLoading(false); return; }
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("organization_id", selectedOrgId)
-        .order("started_at", { ascending: false });
-      if (gen !== subsGen.current) return;
-      if (error) throw error;
-      setSubscriptions(data || []);
-    } catch (err) {
-      if (gen !== subsGen.current) return;
-      console.error(err);
-      toast.error("Could not load subscriptions.");
-    } finally {
-      if (gen === subsGen.current) setLoading(false);
-    }
-  }, [selectedOrgId]);
-
-  useEffect(() => {
-    if (!selectedOrgId) return;
-    void loadSubscriptions();
-  }, [loadSubscriptions, selectedOrgId]);
-
-  useEffect(() => {
-    if (!canAccessPlatformConsole(user?.platformRole)) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const orgColumns =
-          "id, name, type, status, created_at, annual_fee_status, subscription_tier, annual_fee_zar";
-        let orgResult = await supabase
-          .from("organizations")
-          .select(orgColumns)
-          .in("type", ["nw_group", "security_company"])
-          .order("name", { ascending: true });
-        if (orgResult.error && String(orgResult.error.message || "").includes("annual_fee_zar")) {
-          orgResult = await supabase
-            .from("organizations")
-            .select("id, name, type, status, created_at, annual_fee_status, subscription_tier")
-            .in("type", ["nw_group", "security_company"])
-            .order("name", { ascending: true });
-        }
-        const [memberResult, globalResult, loadedCatalog] = await Promise.all([
-          supabase.from("organization_members").select("organization_id, user_id").eq("status", "active"),
-          supabase.from("users").select("id").in("role", ["admin", "technical_support"]),
-          loadBillingCatalog(),
-        ]);
+      const full = "id,name,type,status,created_at,annual_fee_status,subscription_tier,annual_fee_zar,annual_fee_usd,billing_currency,is_free_sponsored,sponsored_note,sponsored_until,trial_started_at,trial_ends_at,grace_ends_at,subscription_expires_at,city_id,country_iso2,country";
+      let orgResult = await supabase.from("organizations").select(full)
+        .in("type", ["nw_group", "security_company"]).order("name", { ascending: true });
+      if (orgResult.error) {
+        orgResult = await supabase.from("organizations")
+          .select("id,name,type,status,created_at,annual_fee_status,subscription_tier,annual_fee_zar,subscription_expires_at,city_id")
+          .in("type", ["nw_group", "security_company"]).order("name", { ascending: true });
         if (orgResult.error) throw orgResult.error;
-        if (memberResult.error) throw memberResult.error;
-        if (globalResult.error) throw globalResult.error;
-        if (cancelled) return;
-        const activeOrgs = (orgResult.data || []).filter((org) => org.status !== "suspended");
-        const counts = countLocalMembersByOrg(
-          memberResult.data || [],
-          new Set((globalResult.data || []).map((row) => row.id))
-        );
-        setOrganizations(activeOrgs);
-        setMemberCounts(counts);
-        setCatalog(loadedCatalog);
-        setCatalogForm(loadedCatalog);
-        if (!selectedOrgId && activeOrgs.length > 0) {
-          setSelectedOrgId(activeOrgs[0].id);
-        }
-      } catch (err) {
-        console.error(err);
-        toast.error("Could not load organizations.");
       }
-    })();
-    return () => {
-      cancelled = true;
+      const [memberResult, globalResult, loadedCatalog, cityResult] = await Promise.all([
+        supabase.from("organization_members").select("organization_id,user_id,member_role").eq("status", "active"),
+        supabase.from("users").select("id").in("role", ["admin", "technical_support"]),
+        loadBillingCatalog(),
+        supabase.from("cities").select("id,name,country,country_iso2"),
+      ]);
+      if (memberResult.error) throw memberResult.error;
+      const globals = new Set((globalResult.data || []).map((r) => r.id));
+      setOrgs((orgResult.data || []).filter((o) => o.status !== "suspended"));
+      setBillableCounts(countBillableMembersByOrg(memberResult.data || [], globals));
+      setResidentCounts(countResidentMembersByOrg(memberResult.data || [], globals));
+      setCatalog(normalizeBillingCatalog(loadedCatalog));
+      if (!cityResult.error) {
+        setCityById(Object.fromEntries((cityResult.data || []).map((c) => [c.id, c])));
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Could not load billing data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [allowed]);
+
+  useEffect(() => { void loadAll(); }, [loadAll]);
+
+  function enrich(org) {
+    const city = org.city_id ? cityById[org.city_id] : null;
+    return {
+      ...org,
+      _patrollerCount: billableCounts[org.id] || 0,
+      _residentCount: residentCounts[org.id] || 0,
+      _countryIso2: org.country_iso2 || city?.country_iso2 || org.settings_json?.country_iso2 || null,
+      _countryName: org.country || city?.country || null,
     };
-  }, [user?.platformRole, selectedOrgId]);
+  }
 
-  const selectedOrg = organizations.find((org) => org.id === selectedOrgId);
-  const selectedMemberCount = memberCounts[selectedOrgId] || 0;
-  const selectedSubscription = useMemo(
-    () =>
-      getOrganizationSubscriptionView({
-        createdAt: selectedOrg?.created_at,
-        annualFeeStatus: selectedOrg?.annual_fee_status,
-        memberCount: selectedMemberCount,
-        orgType: selectedOrg?.type,
-        catalog,
-        customAnnualFeeZar: selectedOrg?.annual_fee_zar,
-      }),
-    [
-      selectedOrg?.created_at,
-      selectedOrg?.annual_fee_status,
-      selectedOrg?.type,
-      selectedOrg?.annual_fee_zar,
-      selectedMemberCount,
-      catalog,
-    ]
-  );
+  const rows = useMemo(() => orgs.map((org) => {
+    const e = enrich(org);
+    return { org: e, fee: effectiveAnnualFee(e, e._patrollerCount, catalog), state: computeBillingState(e, catalog) };
+  }), [orgs, billableCounts, residentCounts, cityById, catalog]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!selectedOrgId) return;
-    setListPrice(selectedOrg?.annual_fee_zar == null ? "" : String(selectedOrg.annual_fee_zar));
-    setForm((prev) => ({
-      ...prev,
-      amount_zar: suggestedAnnualFeeZar(
-        memberCounts[selectedOrgId] || 0,
-        selectedOrg?.type,
-        catalog,
-        selectedOrg?.annual_fee_zar
-      ),
-    }));
-  }, [selectedOrgId, memberCounts, selectedOrg?.type, selectedOrg?.annual_fee_zar, catalog]);
+  const tabRows = rows.filter((r) => r.org.type === tab);
+  const filtered = tabRows.filter((r) => {
+    if (filter !== "all" && r.state.billing_state !== filter) return false;
+    if (search.trim() && !r.org.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
+    return true;
+  });
 
-  const createOrUpdateSubscription = async (event) => {
-    event.preventDefault();
-    if (saving) return;
-    if (!selectedOrgId) {
-      toast.error("Select an organization first.");
+  const kpis = useMemo(() => {
+    const c = { total: tabRows.length, trial: 0, active: 0, grace: 0, readonly: 0, sponsored: 0, residents: 0, annual: 0 };
+    for (const r of tabRows) {
+      c.residents += r.org._residentCount;
+      c.annual += currency === "USD" ? r.fee.usd : r.fee.zar;
+      if (r.state.billing_state === "trial") c.trial++;
+      else if (r.state.billing_state === "active") c.active++;
+      else if (r.state.billing_state === "grace") c.grace++;
+      else if (r.state.billing_state === "expired_readonly") c.readonly++;
+      else if (r.state.billing_state === "sponsored") c.sponsored++;
+    }
+    return c;
+  }, [tabRows, currency]);
+
+  async function manage(org, action, payload) {
+    setBusyOrgId(org.id);
+    try {
+      const { data, error } = await supabase.rpc("admin_manage_org_billing", {
+        p_org_id: org.id, p_action: action, p_payload: payload,
+      });
+      if (error) throw error;
+      toast.success(`${action.replaceAll("_", " ")} saved for ${org.name}.`);
+      await loadAll();
+      return data;
+    } catch (err) {
+      console.error(err);
+      toast.error(err.message?.includes("admin_manage_org_billing") || err.message?.includes("function")
+        ? "Billing RPC unavailable — apply migration 20261213200000_trial_and_subscription_modes.sql first."
+        : err.message || "Could not save. Please try again.");
+      return null;
+    } finally {
+      setBusyOrgId(null);
+    }
+  }
+
+  async function toggleFree(org) {
+    const next = !(org.is_free_sponsored === true);
+    if (next) {
+      setNoteOrg(org);
+      setSponsoredNoteDraft(org.sponsored_note || "");
       return;
     }
-    setSaving(true);
+    await manage(org, "toggle_free", { is_free_sponsored: false });
+  }
+
+  async function loadAudit() {
+    setAuditOpen(true);
+    setAuditLoading(true);
     try {
-      const expiresAt = new Date();
-      expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-      const payload = {
-        organization_id: selectedOrgId,
-        tier: form.tier,
-        amount_zar: Number(form.amount_zar) || 0,
-        payment_status: form.payment_status,
-        started_at: new Date().toISOString(),
-        expires_at: expiresAt.toISOString(),
-        notes: form.notes.trim() || null,
-      };
-      const { error } = await supabase.from("subscriptions").insert(payload);
+      const { data, error } = await supabase.from("billing_audit_log")
+        .select("*").order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
-
-      const { error: orgErr } = await supabase
-        .from("organizations")
-        .update({
-          subscription_tier: form.tier,
-          annual_fee_status: form.payment_status,
-          subscription_expires_at: expiresAt.toISOString(),
-        })
-        .eq("id", selectedOrgId);
-      if (orgErr) throw orgErr;
-
-      setOrganizations((prev) =>
-        prev.map((org) =>
-          org.id === selectedOrgId
-            ? {
-                ...org,
-                subscription_tier: form.tier,
-                annual_fee_status: form.payment_status,
-              }
-            : org
-        )
-      );
-
-      toast.success("Subscription record saved.");
-      setForm({
-        tier: "standard",
-        amount_zar: suggestedAnnualFeeZar(
-          memberCounts[selectedOrgId] || 0,
-          selectedOrg?.type,
-          catalog,
-          selectedOrg?.annual_fee_zar
-        ),
-        payment_status: "pending",
-        notes: "",
-      });
-      await loadSubscriptions();
+      const names = new Map(orgs.map((o) => [o.id, o.name]));
+      setAuditEntries((data || []).map((e) => ({ ...e, organization_name: names.get(e.organization_id) || null })));
     } catch (err) {
       console.error(err);
-      toast.error(err.message || "Could not save subscription.");
+      setAuditEntries([]);
+      toast.error("Audit log unavailable — apply the trial/subscription migration first.");
     } finally {
-      setSaving(false);
+      setAuditLoading(false);
     }
-  };
+  }
 
-  const saveCatalog = async (event) => {
-    event.preventDefault();
-    if (savingCatalog) return;
+  async function saveCatalog(next) {
     setSavingCatalog(true);
     try {
+      const nw = next.nw_fee_bands; const sec = next.security_fee_bands;
       const payload = {
-        nw_under_limit_zar: Number(catalogForm.nw_under_limit_zar) || 0,
-        nw_at_or_above_limit_zar: Number(catalogForm.nw_at_or_above_limit_zar) || 0,
-        security_under_limit_zar: Number(catalogForm.security_under_limit_zar) || 0,
-        security_at_or_above_limit_zar: Number(catalogForm.security_at_or_above_limit_zar) || 0,
-        small_org_user_limit: Math.max(1, Number(catalogForm.small_org_user_limit) || 10),
-        trial_months: Math.max(0, Number(catalogForm.trial_months) || 0),
+        nw_under_limit_zar: nw[0]?.zar ?? 0,
+        nw_at_or_above_limit_zar: nw[1]?.zar ?? nw[0]?.zar ?? 0,
+        security_under_limit_zar: sec[0]?.zar ?? 0,
+        security_at_or_above_limit_zar: sec[1]?.zar ?? sec[0]?.zar ?? 0,
+        trial_months: next.trial_months,
+        grace_days: next.grace_days,
+        usd_exchange_rate: next.usd_exchange_rate,
+        nw_fee_bands: next.nw_fee_bands,
+        security_fee_bands: next.security_fee_bands,
+        issuer_details: next.issuer_details,
         updated_at: new Date().toISOString(),
         updated_by_user_id: user?.id || null,
       };
-      const { data, error } = await supabase
-        .from("platform_billing_catalog")
-        .update(payload)
-        .eq("id", "default")
-        .select("*")
-        .single();
+      const { data, error } = await supabase.from("platform_billing_catalog")
+        .update(payload).eq("id", "default").select("*").single();
       if (error) throw error;
-      const next = {
-        ...DEFAULT_BILLING_CATALOG,
-        ...data,
-      };
-      setCatalog(next);
-      setCatalogForm(next);
-      toast.success("Default prices saved. Organizations without a custom price use these rates.");
+      setCatalog(normalizeBillingCatalog(data));
+      setSettingsOpen(false);
+      toast.success("Billing settings saved.");
     } catch (err) {
       console.error(err);
-      toast.error(err.message || "Could not save default prices. Please try again.");
+      toast.error(err.message || "Could not save settings (migration applied?).");
     } finally {
       setSavingCatalog(false);
     }
-  };
+  }
 
-  const saveListPrice = async (event) => {
-    event.preventDefault();
-    if (savingPrice) return;
-    if (!selectedOrgId) {
-      toast.error("Select an organization first.");
-      return;
-    }
-    setSavingPrice(true);
-    try {
-      const annualFeeZar = parseListPriceZar(listPrice);
-      const { data, error } = await supabase
-        .from("organizations")
-        .update({ annual_fee_zar: annualFeeZar })
-        .eq("id", selectedOrgId)
-        .select("id, annual_fee_zar")
-        .single();
-      if (error) throw error;
-      setOrganizations((prev) =>
-        prev.map((org) => (org.id === selectedOrgId ? { ...org, annual_fee_zar: data.annual_fee_zar } : org))
-      );
-      toast.success(
-        annualFeeZar == null
-          ? "Custom price cleared. This organization now uses the default rate."
-          : `List price set to R${annualFeeZar}/year.`
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(err.message || "Could not save this price. Please try again.");
-    } finally {
-      setSavingPrice(false);
-    }
-  };
+  function openCustom(org) {
+    setCustomOrg(org);
+    setCustomZar(org.annual_fee_zar == null ? "" : String(org.annual_fee_zar));
+    setCustomUsd(org.annual_fee_usd == null ? "" : String(org.annual_fee_usd));
+    setCustomCurrency(String(org.billing_currency || "ZAR").toUpperCase());
+  }
 
-  const active = subscriptions.find((sub) => sub.payment_status === "paid") || subscriptions[0];
+  if (!allowed) {
+    return (
+      <div className="min-h-screen bg-gray-100 dark:bg-gray-900 p-6">
+        <div className="mx-auto max-w-2xl rounded-xl bg-white dark:bg-gray-800 p-6 shadow">
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Billing console</h1>
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">This console is available to Watchman platform staff only.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const activeTab = TABS.find((t) => t.key === tab);
+  const bands = feeBandsFor(tab, catalog);
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-gray-900 p-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div className="min-h-screen bg-gray-100 dark:bg-gray-900 p-4 sm:p-6">
+      <div className="mx-auto max-w-6xl space-y-5">
         <PageHeader
-          title="Billing"
-          subtitle={`${annualFeeScheduleCopy("nw_group", catalog)} ${annualFeeScheduleCopy("security_company", catalog)} Residents remain free.`}
-          backTo="/admin"
-          backLabel="Back to admin"
+          title="Subscription Management"
+          subtitle={`${catalog.trial_months}-month free trial · ${catalog.grace_days}-day grace · Residents are always free. SOS is never gated.`}
+          backTo="/admin" backLabel="Back to admin"
         />
 
-        <form onSubmit={saveCatalog} className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow space-y-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Default prices</h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            These rates apply to every organization that does not have its own set price. Change 15000 here without editing
-            code.
-          </p>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <label className="block text-sm">
-              <span className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
-                Neighborhood watch under {catalogForm.small_org_user_limit} users
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={catalogForm.nw_under_limit_zar}
-                onChange={(e) => setCatalogForm((prev) => ({ ...prev, nw_under_limit_zar: e.target.value }))}
-                className="input border w-full"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
-                Neighborhood watch {catalogForm.small_org_user_limit}+ users
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={catalogForm.nw_at_or_above_limit_zar}
-                onChange={(e) => setCatalogForm((prev) => ({ ...prev, nw_at_or_above_limit_zar: e.target.value }))}
-                className="input border w-full"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
-                Security company under {catalogForm.small_org_user_limit} operators
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={catalogForm.security_under_limit_zar}
-                onChange={(e) => setCatalogForm((prev) => ({ ...prev, security_under_limit_zar: e.target.value }))}
-                className="input border w-full"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
-                Security company {catalogForm.small_org_user_limit}+ operators
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={catalogForm.security_at_or_above_limit_zar}
-                onChange={(e) => setCatalogForm((prev) => ({ ...prev, security_at_or_above_limit_zar: e.target.value }))}
-                className="input border w-full"
-              />
-            </label>
+        {/* Header controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-gray-300 dark:border-gray-600 overflow-hidden bg-white dark:bg-gray-800" role="group" aria-label="Display currency">
+            <button type="button" onClick={() => setCurrency("ZAR")} aria-pressed={currency === "ZAR"}
+              className={`px-3 py-2 text-sm font-semibold ${currency === "ZAR" ? "bg-teal-700 text-white" : "text-gray-700 dark:text-gray-200"}`}>R ZAR</button>
+            <button type="button" onClick={() => setCurrency("USD")} aria-pressed={currency === "USD"}
+              className={`px-3 py-2 text-sm font-semibold ${currency === "USD" ? "bg-teal-700 text-white" : "text-gray-700 dark:text-gray-200"}`}>$ USD</button>
           </div>
-          <button disabled={savingCatalog} className="btn-primary disabled:opacity-50">
-            {savingCatalog ? "Saving..." : "Save default prices"}
-          </button>
-        </form>
-
-        <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
-          {selectedOrg ? (
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              {selectedSubscription.badge} · {selectedSubscription.detail}
-            </p>
-          ) : null}
-          {active ? (
-            <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
-              Last recorded: <span className="font-semibold capitalize">{active.tier}</span> · status{" "}
-              <span className="font-semibold capitalize">{active.payment_status}</span>
-            </p>
-          ) : null}
-          <div className="mt-4 max-w-sm">
-            <label className="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
-              Organization
-            </label>
-            <select
-              value={selectedOrgId}
-              onChange={(e) => setSelectedOrgId(e.target.value)}
-              className="input border w-full"
-            >
-              <option value="">Select organization</option>
-              {organizations.map((org) => (
-                <option key={org.id} value={org.id}>
-                  {org.name}
-                  {org.type === "security_company" ? " · security company" : " · neighborhood watch"}
-                </option>
-              ))}
-            </select>
-          </div>
+          <button type="button" onClick={() => setSettingsOpen(true)} className="rounded-lg bg-gray-900 dark:bg-white px-3 py-2 text-sm font-medium text-white dark:text-gray-900">Settings / Fee Bands</button>
+          <button type="button" onClick={() => void loadAudit()} className={btnCls}>Audit Log</button>
+          <span className="text-xs text-gray-500 dark:text-gray-400">1 USD = R {catalog.usd_exchange_rate}</span>
         </div>
 
-        <form onSubmit={saveListPrice} className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow space-y-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Set price for this organization</h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Override the default for one company. Leave blank and save to go back to the default rate.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-            <label className="block flex-1">
-              <span className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">
-                Annual list price (ZAR)
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={listPrice}
-                onChange={(e) => setListPrice(e.target.value)}
-                className="input border w-full"
-                placeholder={`Default R${suggestedAnnualFeeZar(selectedMemberCount, selectedOrg?.type, catalog)}`}
-              />
-            </label>
-            <button disabled={savingPrice || !selectedOrgId} className="btn-primary disabled:opacity-50">
-              {savingPrice ? "Saving..." : "Save this price"}
+        {/* Top-level tabs */}
+        <div className="flex gap-2" role="tablist" aria-label="Organisation type">
+          {TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => { setTab(t.key); setFilter("all"); setSearch(""); }}
+              className={`rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm ${tab === t.key ? "bg-teal-700 text-white" : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200"}`}>
+              {t.label}
             </button>
-          </div>
-        </form>
+          ))}
+        </div>
 
-        <form onSubmit={createOrUpdateSubscription} className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow space-y-3">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Record annual fee</h2>
-          <div className="grid sm:grid-cols-3 gap-3">
-            <select
-              value={form.tier}
-              onChange={(e) => setForm((prev) => ({ ...prev, tier: e.target.value }))}
-              className="input border w-full"
-            >
-              <option value="beta">Beta</option>
-              <option value="standard">Standard</option>
-              <option value="premium">Premium</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              value={form.amount_zar}
-              onChange={(e) => setForm((prev) => ({ ...prev, amount_zar: e.target.value }))}
-              className="input border w-full"
-              placeholder="Amount (ZAR)"
-              aria-label="Annual fee in rand"
-            />
-            <select
-              value={form.payment_status}
-              onChange={(e) => setForm((prev) => ({ ...prev, payment_status: e.target.value }))}
-              className="input border w-full"
-            >
-              <option value="pending">Pending</option>
-              <option value="paid">Paid</option>
-              <option value="overdue">Overdue</option>
-              <option value="waived">Waived</option>
-            </select>
-          </div>
-          {selectedOrg ? (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Suggested amount is R{selectedSubscription.amountZar} based on {selectedMemberCount} active{" "}
-              {feeUserNoun(selectedOrg.type, selectedMemberCount)} in this organization.
-            </p>
-          ) : null}
-          <textarea
-            rows={3}
-            value={form.notes}
-            onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
-            className="w-full border rounded-lg p-3 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-white"
-            placeholder="Optional notes (discount reason, invoice ref, etc)"
-          />
-          <button disabled={saving} className="btn-primary disabled:opacity-50">
-            {saving ? "Saving..." : "Save annual subscription"}
-          </button>
-        </form>
-
-        <section className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Subscription history</h2>
-          {!selectedOrgId ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Select an organization to load billing history.</p>
-          ) : loading ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading billing history...</p>
-          ) : subscriptions.length === 0 ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">No subscriptions recorded yet.</p>
-          ) : (
-            <div className="space-y-2">
-              {subscriptions.map((sub) => (
-                <div key={sub.id} className="rounded-lg border dark:border-gray-700 p-3">
-                  <p className="font-medium text-gray-900 dark:text-white capitalize">
-                    {sub.tier} · R{sub.amount_zar}
-                  </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatWatchDate(sub.started_at) || "—"} -{" "}
-                    {sub.expires_at ? formatWatchDate(sub.expires_at) || "—" : "No expiry"} ·{" "}
-                    {sub.payment_status}
-                  </p>
-                  {sub.notes ? (
-                    <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">{sub.notes}</p>
-                  ) : null}
-                </div>
-              ))}
+        {/* KPI strip */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            ["Organisations", kpis.total],
+            [`Trial (${catalog.trial_months} mo)`, kpis.trial],
+            ["Active", kpis.active],
+            [`Grace (${catalog.grace_days}d)`, kpis.grace],
+            ["Read-Only", kpis.readonly],
+            ["Free / Sponsored", kpis.sponsored],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-xl bg-white dark:bg-gray-800 p-4 shadow-sm">
+              <p className="text-2xl font-bold text-gray-900 dark:text-white">{value}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{label}</p>
             </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+          <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-3 py-1 font-medium text-emerald-800 dark:text-emerald-200">
+            Residents: Always Free ({kpis.residents.toLocaleString()})
+          </span>
+          <span>Annual fee total ({currency}): <strong>{formatMoney(kpis.annual, currency)}</strong></span>
+          <span>· {activeTab.label} bands: {bands.map((b) => `${b.label} (${b.max_patrollers == null ? "∞" : `up to ${b.max_patrollers}`}) ${formatMoney(currency === "USD" ? b.usd : b.zar, currency)}`).join(" · ")}</span>
+        </div>
+
+        {/* Search + filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${activeTab.label.toLowerCase()}…`}
+            className="w-full max-w-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-white" aria-label="Search organisations" />
+          {FILTERS.map((f) => (
+            <button key={f.key} type="button" onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium ${filter === f.key ? "bg-teal-700 text-white" : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700"}`}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto rounded-xl bg-white dark:bg-gray-800 shadow">
+          {loading ? (
+            <p className="p-6 text-sm text-gray-500 dark:text-gray-400">Loading organisations…</p>
+          ) : filtered.length === 0 ? (
+            <p className="p-6 text-sm text-gray-500 dark:text-gray-400">No {activeTab.label.toLowerCase()} match this view.</p>
+          ) : (
+            <table className="w-full min-w-[860px] text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 dark:border-gray-700 text-left text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  <th className="px-4 py-3">Organisation</th>
+                  <th className="px-4 py-3">{activeTab.staffNoun}</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Annual fee</th>
+                  <th className="px-4 py-3">Run for Free</th>
+                  <th className="px-4 py-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(({ org, fee, state }) => {
+                  const pill = statusPill(state);
+                  const busy = busyOrgId === org.id;
+                  return (
+                    <tr key={org.id} className="border-b border-gray-100 dark:border-gray-700/60 align-top">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          {org._countryIso2 ? (
+                            <span className="rounded bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 text-[11px] font-semibold text-gray-700 dark:text-gray-200" title={org._countryName || org._countryIso2}>
+                              {String(org._countryIso2).toUpperCase()}
+                            </span>
+                          ) : null}
+                          <span className="font-medium text-gray-900 dark:text-white">{org.name}</span>
+                        </div>
+                        {org.is_free_sponsored && org.sponsored_note ? (
+                          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{org.sponsored_note}</p>
+                        ) : null}
+                        <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                          {org._residentCount.toLocaleString()} residents · always free
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-200">
+                        {org._patrollerCount.toLocaleString()}
+                        {fee.bandLabel ? <span className="block text-xs text-gray-500 dark:text-gray-400">{fee.bandLabel} band</span> : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${pill.cls}`}>{pill.text}</span>
+                      </td>
+                      <td className="px-4 py-3 text-gray-700 dark:text-gray-200">
+                        <span className="font-medium">{formatMoney(currency === "USD" ? fee.usd : fee.zar, currency)}/year</span>
+                        <button type="button" disabled={busy} onClick={() => openCustom(org)} className="ml-2 text-xs font-medium text-teal-700 dark:text-teal-300 underline">
+                          {fee.isCustom ? "Custom Price" : "Custom Price"}
+                        </button>
+                        <span className="block text-xs text-gray-500 dark:text-gray-400">
+                          {formatMoney(fee.zar, "ZAR")} · {formatMoney(fee.usd, "USD")}{fee.isCustom ? " · custom" : " · band rate"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button type="button" role="switch" aria-checked={org.is_free_sponsored === true} aria-label={`Run for free: ${org.name}`}
+                          disabled={busy} onClick={() => void toggleFree(org)}
+                          className={`relative h-6 w-11 rounded-full transition ${org.is_free_sponsored ? "bg-teal-600" : "bg-gray-300 dark:bg-gray-600"} disabled:opacity-50`}>
+                          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${org.is_free_sponsored ? "left-[22px]" : "left-0.5"}`} />
+                        </button>
+                        {org.is_free_sponsored ? (
+                          <button type="button" disabled={busy} onClick={() => { setNoteOrg(org); setSponsoredNoteDraft(org.sponsored_note || ""); }}
+                            className="ml-2 text-xs font-medium text-teal-700 dark:text-teal-300 underline">Note</button>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <button type="button" className={btnCls} onClick={() => setInvoiceOrg(org)}>Invoice</button>
+                          <button type="button" className={btnCls} disabled={busy} onClick={() => { setExtendOrg(org); setExtendMonths(6); }}>Extend Trial</button>
+                          <button type="button" className={btnCls} disabled={busy} onClick={() => setPaymentOrg(org)}>Record Payment</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
-        </section>
+        </div>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Fees count patrollers/staff only — residents are never billed. Expiry moves editing features to read-only after trial + grace; SOS and resident access are never gated.
+        </p>
       </div>
+
+      <FeeBandsSettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} catalog={catalog} onSave={saveCatalog} busy={savingCatalog} />
+      <AuditLogDrawer open={auditOpen} onClose={() => setAuditOpen(false)} entries={auditEntries} loading={auditLoading} />
+
+      <InvoiceGeneratorModal
+        open={Boolean(invoiceOrg)}
+        onClose={() => setInvoiceOrg(null)}
+        org={invoiceOrg}
+        fee={invoiceOrg ? effectiveAnnualFee(invoiceOrg, invoiceOrg._patrollerCount, catalog) : null}
+        catalog={catalog}
+        onPrintLog={async (data) => {
+          if (invoiceOrg) await supabase.rpc("admin_manage_org_billing", { p_org_id: invoiceOrg.id, p_action: "log_invoice", p_payload: data });
+        }}
+      />
+
+      <RecordPaymentModal
+        open={Boolean(paymentOrg)}
+        onClose={() => setPaymentOrg(null)}
+        org={paymentOrg}
+        fee={paymentOrg ? effectiveAnnualFee(paymentOrg, paymentOrg._patrollerCount, catalog) : null}
+        catalog={catalog}
+        busy={busyOrgId != null}
+        onSubmit={async (payload) => {
+          if (!paymentOrg) return;
+          const ok = await manage(paymentOrg, "record_payment", payload);
+          if (ok) setPaymentOrg(null);
+        }}
+      />
+
+      {customOrg ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Custom price">
+          <form className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-800 p-6 shadow-xl" onSubmit={async (e) => {
+            e.preventDefault();
+            const ok = await manage(customOrg, "set_fee_override", {
+              annual_fee_zar: customZar === "" ? null : Number(customZar),
+              annual_fee_usd: customUsd === "" ? null : Number(customUsd),
+              billing_currency: customCurrency,
+            });
+            if (ok) setCustomOrg(null);
+          }}>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Custom Price — {customOrg.name}</h2>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Leave both amounts blank to reset to the automatic band rate.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">ZAR / year
+                <input className={inputCls} type="number" min="0" value={customZar} onChange={(e) => setCustomZar(e.target.value)} placeholder={`Band ${formatMoney(effectiveAnnualFee(customOrg, customOrg._patrollerCount, catalog).zar, "ZAR")}`} />
+              </label>
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-300">USD / year
+                <input className={inputCls} type="number" min="0" value={customUsd} onChange={(e) => setCustomUsd(e.target.value)} placeholder={`Band ${formatMoney(effectiveAnnualFee(customOrg, customOrg._patrollerCount, catalog).usd, "USD")}`} />
+              </label>
+            </div>
+            <label className="mt-3 block text-xs font-medium text-gray-600 dark:text-gray-300">Billing currency
+              <select className={inputCls} value={customCurrency} onChange={(e) => setCustomCurrency(e.target.value)}>
+                <option value="ZAR">ZAR (R)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </label>
+            <div className="mt-5 flex gap-2">
+              <button type="submit" disabled={busyOrgId != null} className="flex-1 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Save custom price</button>
+              <button type="button" onClick={() => setCustomOrg(null)} className="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200">Cancel</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {extendOrg ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Extend trial">
+          <form className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-800 p-6 shadow-xl" onSubmit={async (e) => {
+            e.preventDefault();
+            const ok = await manage(extendOrg, "extend_trial", { months: Number(extendMonths) || 6 });
+            if (ok) setExtendOrg(null);
+          }}>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Extend Trial — {extendOrg.name}</h2>
+            <label className="mt-3 block text-xs font-medium text-gray-600 dark:text-gray-300">Extend by (months)
+              <input className={inputCls} type="number" min="1" value={extendMonths} onChange={(e) => setExtendMonths(e.target.value)} />
+            </label>
+            <div className="mt-5 flex gap-2">
+              <button type="submit" disabled={busyOrgId != null} className="flex-1 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Extend trial</button>
+              <button type="button" onClick={() => setExtendOrg(null)} className="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200">Cancel</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {noteOrg ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Sponsored note">
+          <form className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-800 p-6 shadow-xl" onSubmit={async (e) => {
+            e.preventDefault();
+            const ok = await manage(noteOrg, "toggle_free", { is_free_sponsored: true, sponsored_note: sponsoredNoteDraft.trim() || null });
+            if (ok) setNoteOrg(null);
+          }}>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Run for Free — {noteOrg.name}</h2>
+            <label className="mt-3 block text-xs font-medium text-gray-600 dark:text-gray-300">Sponsored note (optional)
+              <input className={inputCls} value={sponsoredNoteDraft} onChange={(e) => setSponsoredNoteDraft(e.target.value)} placeholder="e.g. Founding sponsor — community partner" />
+            </label>
+            <div className="mt-5 flex gap-2">
+              <button type="submit" disabled={busyOrgId != null} className="flex-1 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Run for free</button>
+              <button type="button" onClick={() => setNoteOrg(null)} className="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-200">Cancel</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }
