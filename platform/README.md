@@ -95,9 +95,9 @@ Also add the same values where callers live:
 
 | Secret | Where else |
 |--------|------------|
-| `CRON_SECRET` | GitHub Actions repo secret (workflow `.github/workflows/daily-cleanup.yml` sends header `x-cron-secret`). Local test: `platform/scripts/test-location-cleanup.ps1`. |
+| `CRON_SECRET` | GitHub Actions repo secret (workflows `.github/workflows/daily-cleanup.yml` and `.github/workflows/auto-end-patrols.yml` send header `x-cron-secret`; `auto-end-patrols` runs every 15 minutes via `cron: '*/15 * * * *'`). Local test: `platform/scripts/test-location-cleanup.ps1`. If a duplicate Supabase Dashboard Scheduled Function also targets `auto-end-patrols` (or `location-cleanup`), remove/disable it so only the versioned GitHub Actions schedule invokes the function. |
 | `CHAT_NOTIFY_WEBHOOK_SECRET` | Database Webhook HTTP header `x-chat-notify-secret`. |
 | `INCIDENT_STATUS_WEBHOOK_SECRET` | Database Webhook HTTP header `x-incident-status-secret`. |
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | GitHub Actions secrets for the cleanup workflow (anon key is gateway `apikey` only — never put the service role key in the workflow). |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | GitHub Actions secrets for the cleanup (`daily-cleanup.yml`) and auto-end-patrols (`auto-end-patrols.yml`) workflows (anon key is gateway `apikey` only — never put the service role key in the workflow). |
 
 `SUPABASE_SERVICE_ROLE_KEY` (or legacy `SERVICE_ROLE_KEY`) is injected into edge functions by Supabase; do not put it in GitHub Actions.

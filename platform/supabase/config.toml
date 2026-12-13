@@ -447,3 +447,17 @@ entrypoint = "./functions/location-cleanup/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/auto-end-patrols/*.html" ]
+
+[functions.notify-app-update]
+enabled = true
+# CORS preflight has no JWT; the function verifies the user JWT itself.
+verify_jwt = false
+import_map = "./functions/notify-app-update/deno.json"
+entrypoint = "./functions/notify-app-update/index.ts"
+
+[functions.verify-play-integrity]
+enabled = true
+# Native caller only (no browser CORS preflight); gateway JWT verify stays on.
+verify_jwt = true
+import_map = "./functions/verify-play-integrity/deno.json"
+entrypoint = "./functions/verify-play-integrity/index.ts"
