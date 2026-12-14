@@ -14,7 +14,12 @@ import { reverseGeocodeStartEnd } from '../../utils/reverseGeocodeNominatim';
 import { parsePatrolTime, durationMinutesFromLog, watchDayStamp, formatWatchDate } from '../../utils/watchTime';
 import PatrolRouteMapPanel from '../leaderboard/PatrolRouteMapPanel';
 import BrandedLoader from '../layout/BrandedLoader';
-import { useScopedOrganization } from '../../utils/organizationScope';
+import {
+  useScopedOrganization,
+  scopeToOrganizationForGlobalStaff,
+} from '../../utils/organizationScope';
+import { useAuth } from '../../auth/useAuth';
+import { isGlobalAppRole } from '../../auth/roleMatrix';
 
 const MAX_ROWS = 50;
 
@@ -51,7 +56,9 @@ function matchesVolunteerFilter(log, filterId) {
 }
 
 export default function AdminPatrolRoutesSection({ patrolLogs = [], volunteerOptions = [] }) {
-  const { scope } = useScopedOrganization();
+  const { user } = useAuth();
+  const { activeOrganizationId } = useScopedOrganization();
+  const isGlobalStaff = isGlobalAppRole(user?.role);
   const [volunteerFilter, setVolunteerFilter] = useState('');
   const [notSharedOnly, setNotSharedOnly] = useState(false);
   const [expandedKey, setExpandedKey] = useState(null);
@@ -67,12 +74,14 @@ export default function AdminPatrolRoutesSection({ patrolLogs = [], volunteerOpt
     let cancelled = false;
     (async () => {
       try {
-        const { data, error } = await scope(
+        const { data, error } = await scopeToOrganizationForGlobalStaff(
           supabase
             .from('patrol_routes')
             .select(
               'user_id, total_distance_km, total_duration_seconds, route_geojson, created_at, start_location, end_location'
-            )
+            ),
+          activeOrganizationId,
+          isGlobalStaff
         )
           .order('created_at', { ascending: false })
           .limit(500);
@@ -86,7 +95,7 @@ export default function AdminPatrolRoutesSection({ patrolLogs = [], volunteerOpt
     return () => {
       cancelled = true;
     };
-  }, [scope]);
+  }, [activeOrganizationId, isGlobalStaff]);
 
   useEffect(() => {
     setExpandedKey(null);

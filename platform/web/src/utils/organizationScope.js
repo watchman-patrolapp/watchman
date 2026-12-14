@@ -11,6 +11,7 @@ export {
   getWorkingOrganizationIncludeUnscoped,
   shouldIncludeUnscopedProfiles,
   scopeToOrganization,
+  scopeToOrganizationForGlobalStaff,
   belongsToActiveOrganization,
   applyWorkingOrganizationScope,
   messageBelongsToWorkingOrganization,

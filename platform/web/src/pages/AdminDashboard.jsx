@@ -28,7 +28,10 @@ import BrandedLoader from '../components/layout/BrandedLoader';
 import { DEFAULT_PATROL_ZONE, displayPatrolZone, displayWatchAreaName } from '../config/neighborhoodRegions';
 import { adaptivePollIntervalMs, subscribeDataBudgetHints } from '../utils/dataSaverProfile';
 import { useActiveOrganization } from '../auth/useActiveOrganization';
-import { useScopedOrganization } from '../utils/organizationScope';
+import {
+  useScopedOrganization,
+  scopeToOrganizationForGlobalStaff,
+} from '../utils/organizationScope';
 import { periodStartDate, logOverlapsSince, watchDayStamp, addCalendarDays, parsePatrolTime, durationMinutesFromLog } from '../utils/watchTime';
 import { fetchAllQueryPages } from '../utils/fetchPagedRows';
 import AreaContextBar from '../components/layout/AreaContextBar';
@@ -114,9 +117,13 @@ export default function AdminDashboard() {
   // ---------------------------------------------------------------------------
   const fetchPatrolLogs = useCallback(async () => {
     return fetchAllQueryPages(() =>
-      scope(supabase.from('patrol_logs').select('*')).order('start_time', { ascending: false, nullsFirst: false })
+      scopeToOrganizationForGlobalStaff(
+        supabase.from('patrol_logs').select('*'),
+        activeOrganizationId,
+        isGlobalAppUser
+      ).order('start_time', { ascending: false, nullsFirst: false })
     );
-  }, [scope]);
+  }, [activeOrganizationId, isGlobalAppUser]);
 
   const fetchPatrolSlots = useCallback(async () => {
     const { data, error } = await scope(
