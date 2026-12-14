@@ -30,6 +30,20 @@ export function scopeToOrganization(query, organizationId) {
   return query.eq("organization_id", organizationId);
 }
 
+/**
+ * Patrol GPS/map reads for global app staff ('admin' / 'technical_support'):
+ * with an org selected, scope to it exactly like scopeToOrganization; with
+ * none selected, leave the query unscoped (all orgs) instead of the
+ * zero-UUID filter. RLS still gates every row (global-staff clause in
+ * 20261214010000), and non-global roles always take the scoped path.
+ */
+export function scopeToOrganizationForGlobalStaff(query, organizationId, isGlobalStaff) {
+  if (!organizationId && isGlobalStaff) {
+    return query;
+  }
+  return scopeToOrganization(query, organizationId);
+}
+
 export function belongsToActiveOrganization(row, organizationId) {
   if (!organizationId) return false;
   return row?.organization_id === organizationId;

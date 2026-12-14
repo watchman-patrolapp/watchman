@@ -20,7 +20,11 @@ import { formatLastGpsForMap } from '../utils/formatPatrolClock';
 import PatrollerPhotoPreview from './patrol/PatrollerPhotoPreview';
 import AvatarImg from './AvatarImg';
 import BrandedLoader from './layout/BrandedLoader';
-import { useScopedOrganization } from '../utils/organizationScope';
+import {
+  useScopedOrganization,
+  scopeToOrganizationForGlobalStaff,
+} from '../utils/organizationScope';
+import { isGlobalAppRole } from '../auth/roleMatrix';
 import { parsePatrolTime } from '../utils/watchTime';
 
 import { friendlyError } from '../utils/friendlyError';
@@ -348,7 +352,8 @@ const createPatrolIcon = (patrol, isActive) => {
 
 export default function LivePatrolMap() {
   const { user } = useAuth();
-  const { scope } = useScopedOrganization();
+  const { activeOrganizationId } = useScopedOrganization();
+  const isGlobalStaff = isGlobalAppRole(user?.role);
   const [patrols, setPatrols] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -367,8 +372,10 @@ export default function LivePatrolMap() {
       const showSpinner = !initialMapFetchDoneRef.current;
       if (showSpinner) setLoading(true);
       try {
-        const { data: activePatrols, error: patrolError } = await scope(
-          supabase.from('active_patrols').select('*')
+        const { data: activePatrols, error: patrolError } = await scopeToOrganizationForGlobalStaff(
+          supabase.from('active_patrols').select('*'),
+          activeOrganizationId,
+          isGlobalStaff
         );
 
         if (patrolError) throw patrolError;
@@ -543,7 +550,7 @@ export default function LivePatrolMap() {
       unsubBudget();
       if (subscription) supabase.removeChannel(subscription);
     };
-  }, [scope]);
+  }, [activeOrganizationId, isGlobalStaff]);
 
   const validPatrols = useMemo(() => patrols.filter(hasValidMapCoords), [patrols]);
 
